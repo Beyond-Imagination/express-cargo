@@ -116,13 +116,17 @@ and Express itself, so the gap narrows: express-cargo is on par with zod and sta
   rotates through all six permutations from run to run, and every library pays the same routing cost.
 * **Environment:** Node.js 22.23.5 on Linux, 4 vCPU Intel Xeon @ 2.10GHz (cloud VM). zod 4.5.4, class-validator 0.15.1, class-transformer 0.5.1, Express 4.21.2.
 
-Numbers vary by machine. To run the benchmark yourself:
+Numbers vary by machine. Each command below is one run with the settings above; the tables are the median of 1,000 such
+runs, each in a new process, with `--order` rotated through the six orders of the three libraries.
 
 ```bash
 cd apps/benchmarks
-pnpm benchmark:inline
-pnpm benchmark:http
+pnpm benchmark:inline 10000 3
+pnpm benchmark:http 5000 1000 1 --order=express-cargo,zod,class-validator
 ```
+
+Without arguments the commands use their defaults (inline: 7 samples of 20,000 calls; HTTP: 1,000 requests over 3 rounds),
+which are enough for a quick check.
 
 See [apps/benchmarks](apps/benchmarks/README.md) for the scenarios and options.
 

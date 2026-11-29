@@ -116,13 +116,16 @@ HTTP 없이 각 라이브러리의 파싱 미들웨어를 직접 호출합니다
   실행마다 6가지 순열을 돌아가며 바꾸고, 모든 라이브러리의 라우팅 비용은 같습니다.
 - **환경:** Linux의 Node.js 22.23.5, 4 vCPU Intel Xeon @ 2.10GHz (클라우드 VM). zod 4.5.4, class-validator 0.15.1, class-transformer 0.5.1, Express 4.21.2.
 
-결과는 기기마다 다릅니다. 직접 실행하려면 다음 명령을 사용하세요.
+결과는 기기마다 다릅니다. 아래 명령은 위 설정으로 한 번 측정합니다. 표는 이 측정을 매번 새 프로세스로 1,000회 반복하면서
+`--order`를 세 라이브러리의 6가지 순서로 돌아가며 바꾼 결과의 중앙값입니다.
 
 ```bash
 cd apps/benchmarks
-pnpm benchmark:inline
-pnpm benchmark:http
+pnpm benchmark:inline 10000 3
+pnpm benchmark:http 5000 1000 1 --order=express-cargo,zod,class-validator
 ```
+
+인자 없이 실행하면 기본값(inline: 2만 호출 샘플 7개, HTTP: 3라운드에 걸쳐 1,000건)으로 측정하며, 빠르게 확인할 때 쓰기 좋습니다.
 
 시나리오와 옵션은 [apps/benchmarks](apps/benchmarks/README.md)를 참고하세요.
 
