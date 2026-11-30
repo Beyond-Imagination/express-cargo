@@ -1,7 +1,17 @@
 # express-cargo
 
-**express-cargo** is a middleware library for Express.js that makes handling request data easier and more type-safe.
-It provides class-based decorators and binding features to simplify complex request parsing and validation.
+**Class-based request binding and validation for Express — faster than zod, and about 10× faster than class-validator.**
+
+Declare one class with decorators, and express-cargo reads `body`, `query`, `params`, `headers` and more,
+casts each value to its declared type, transforms and validates it, and hands your handler a typed object.
+
+| Parsing + validation, ops/sec (higher is better) | express-cargo | zod        | class-validator + class-transformer |
+|--------------------------------------------------|--------------:|-----------:|------------------------------------:|
+| Valid request                                    | **576,149**   | 468,508    | 57,934                              |
+| Validation failure                               | **530,312**   | 132,697    | 39,771                              |
+| Valid request with 25 nested items               | **104,423**   | 73,643     | 9,075                               |
+
+<sub>Median of 1,000 runs, each in a fresh Node.js process, calling each library's middleware with the same request and rules. See [Benchmarks](#benchmarks) for the method and the full HTTP results.</sub>
 
 ---
 
@@ -70,6 +80,58 @@ app.listen(3000)
 
 ---
 
+## Benchmarks
+
+express-cargo, zod and class-validator + class-transformer parse the same order request: a route parameter, a query
+parameter, a header, and a JSON body with a trimmed name, an email pattern, an age range, an enum role and a list of
+nested items, each with its own rules. Before measuring, the benchmark checks that all three return identical responses
+for 44 shared cases, including boundaries, missing fields and malformed input.
+
+### Parsing and validation
+
+Each library's parsing middleware is called directly, without HTTP. This is the cost the library itself adds to a request.
+
+| Scenario                  | express-cargo           | zod                     | class-validator + class-transformer |
+|---------------------------|------------------------:|------------------------:|------------------------------------:|
+| Valid request             | **576,149** ops/s · 1.74 µs | 468,508 ops/s · 2.13 µs (1.2× slower) | 57,934 ops/s · 17.26 µs (9.9× slower) |
+| Validation failure        | **530,312** ops/s · 1.89 µs | 132,697 ops/s · 7.54 µs (4.0× slower) | 39,771 ops/s · 25.14 µs (13.3× slower) |
+| 25 nested items           | **104,423** ops/s · 9.58 µs | 73,643 ops/s · 13.58 µs (1.4× slower) | 9,075 ops/s · 110.19 µs (11.5× slower) |
+
+### Full HTTP request
+
+The same requests sent to an Express server over loopback. Most of each request is spent in the HTTP client, JSON parsing
+and Express itself, so the gap narrows: express-cargo is on par with zod and stays 1.2–1.9× ahead of class-validator.
+
+| Scenario                  | express-cargo       | zod                 | class-validator + class-transformer |
+|---------------------------|--------------------:|--------------------:|------------------------------------:|
+| Valid request             | **4,411** req/s     | 4,410 req/s         | 3,681 req/s                         |
+| Validation failure        | **4,558** req/s     | 4,137 req/s         | 3,569 req/s                         |
+| 25 nested items           | **4,092** req/s     | 3,877 req/s         | 2,149 req/s                         |
+
+### Method
+
+* **1,000 runs**, each in a fresh Node.js process. The tables show the median across runs; the ratios between libraries in the first 445 runs and in all 1,000 agree within 5%.
+* **Parsing and validation:** per run, every case is warmed up, then 3 samples of 10,000 calls are taken, interleaving the cases.
+* **HTTP:** per run, 5,000 requests per library and scenario at 1,000 concurrent requests after a warm-up. The library order
+  rotates through all six permutations from run to run, and every library pays the same routing cost.
+* **Environment:** Node.js 22.23.5 on Linux, 4 vCPU Intel Xeon @ 2.10GHz (cloud VM). zod 4.5.4, class-validator 0.15.1, class-transformer 0.5.1, Express 4.21.2.
+
+Numbers vary by machine. Each command below is one run with the settings above; the tables are the median of 1,000 such
+runs, each in a new process, with `--order` rotated through the six orders of the three libraries.
+
+```bash
+cd apps/benchmarks
+pnpm benchmark:inline 10000 3
+pnpm benchmark:http 5000 1000 1 --order=express-cargo,zod,class-validator
+```
+
+Without arguments the commands use their defaults (inline: 7 samples of 20,000 calls; HTTP: 1,000 requests over 3 rounds),
+which are enough for a quick check.
+
+See [apps/benchmarks](apps/benchmarks/README.md) for the scenarios and options.
+
+---
+
 ## Documentation
 
 Full guide and API reference:  
@@ -77,11 +139,14 @@ Full guide and API reference:
 
 ---
 
-## Features
+## Why express-cargo?
 
-* **Class-based request parsing**: Automatically bind request data (body, query, params, etc.) using decorators
-* **Type safety**: Fully compatible with TypeScript
-* **Easy middleware integration**: Seamlessly works with existing Express middleware
+* **Fast**: In the benchmark below, express-cargo parses and validates a request 1.2–1.4× faster than zod and 10–12× faster than class-validator + class-transformer.
+* **Cheap rejections**: Validation failures go to the error handler without throwing, so rejecting a bad request costs about as much as accepting a good one — 4× less than zod and 13× less than class-validator.
+* **One class for every source**: A single DTO reads from body, query, params, headers, session and uploaded files. No merging `req.body`, `req.params` and `req.query` by hand before validating.
+* **Types drive casting**: Values are cast from the declared TypeScript type (`number`, `boolean`, `Date`, Temporal, enums, nested classes and lists), so `"35"` in a query string arrives as `35`.
+* **Type safety**: The handler receives an instance of the class you declared, fully typed.
+* **Plain Express middleware**: `bindingCargo()` is an ordinary middleware and works alongside the middleware you already use.
 
 ---
 
