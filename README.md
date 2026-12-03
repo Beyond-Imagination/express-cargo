@@ -7,7 +7,7 @@ Declare one class, and your handler receives a typed, cast and validated object.
 
 [![npm version](https://img.shields.io/npm/v/express-cargo.svg)](https://www.npmjs.com/package/express-cargo)
 [![CI](https://github.com/Beyond-Imagination/express-cargo/actions/workflows/test.yaml/badge.svg)](https://github.com/Beyond-Imagination/express-cargo/actions/workflows/test.yaml)
-[![node](https://img.shields.io/node/v/express-cargo.svg)](https://nodejs.org/)
+[![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](packages/express-cargo/package.json)
 [![license](https://img.shields.io/npm/l/express-cargo.svg)](LICENSE)
 
 [Documentation](https://beyond-imagination.github.io/express-cargo/) · [Examples](apps/example) · [Benchmarks](#benchmarks) · [한국어](README.ko.md)
