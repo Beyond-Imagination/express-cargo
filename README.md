@@ -1,19 +1,82 @@
+<div align="center">
+
 # express-cargo
 
-**Class-based request binding and validation for Express — faster than zod, and about 10× faster than class-validator.**
+**Class-based request binding and validation for Express.**<br>
+Declare one class, and your handler receives a typed, cast and validated object.
 
-Declare one class with decorators, and express-cargo reads `body`, `query`, `params`, `headers` and more,
-casts each value to its declared type, transforms and validates it, and hands your handler a typed object.
+[![npm version](https://img.shields.io/npm/v/express-cargo.svg)](https://www.npmjs.com/package/express-cargo)
+[![CI](https://github.com/Beyond-Imagination/express-cargo/actions/workflows/test.yaml/badge.svg)](https://github.com/Beyond-Imagination/express-cargo/actions/workflows/test.yaml)
+[![node](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](packages/express-cargo/package.json)
+[![license](https://img.shields.io/npm/l/express-cargo.svg)](LICENSE)
 
-| Parsing + validation, ops/sec (higher is better) | express-cargo | zod        | class-validator + class-transformer |
-|--------------------------------------------------|--------------:|-----------:|------------------------------------:|
-| Valid request                                    | **576,149**   | 468,508    | 57,934                              |
-| Validation failure                               | **530,312**   | 132,697    | 39,771                              |
-| Valid request with 25 nested items               | **104,423**   | 73,643     | 9,075                               |
+[Documentation](https://beyond-imagination.github.io/express-cargo/) · [Examples](apps/example) · [Benchmarks](#benchmarks) · [한국어](README.ko.md)
 
-<sub>Median of 1,000 runs, each in a fresh Node.js process, calling each library's middleware with the same request and rules. See [Benchmarks](#benchmarks) for the method and the full HTTP results.</sub>
+</div>
 
 ---
+
+```ts
+import 'reflect-metadata'
+import express from 'express'
+import {
+    Body, Query, Params, Header, Transform, Default, Optional, Enum, List,
+    Min, MinLength, Email, ListMinSize, bindingCargo, getCargo,
+} from 'express-cargo'
+
+const app = express()
+app.use(express.json())
+
+enum Role { Admin = 'admin', Member = 'member' }
+
+class OrderItem {
+    @Body() sku!: string
+    @Body() @Min(1) quantity!: number
+}
+
+class CreateOrderRequest {
+    @Params() storeId!: number                       // "42"  → 42
+    @Query() @Default(false) dryRun!: boolean        // "true" → true
+    @Header('x-request-id') @Optional() requestId?: string
+
+    @Body() @Transform((v: string) => v.trim()) @MinLength(1) name!: string
+    @Body() @Email() email!: string
+    @Body() @Enum(Role) role!: Role
+    @Body() @List(OrderItem) @ListMinSize(1) items!: OrderItem[]
+}
+
+app.post('/stores/:storeId/orders', bindingCargo(CreateOrderRequest), (req, res) => {
+    const order = getCargo<CreateOrderRequest>(req) // an instance of CreateOrderRequest
+    res.status(201).json(order)
+})
+```
+
+A single class reads `params`, `query`, `headers` and `body`, casts each value to its declared type and validates it.
+A bad request never reaches your handler. Every failing field is collected into one error, and an
+[error handler](#error-handling) like the one in Quick Start answers with:
+
+```json
+{
+  "errors": [
+    { "field": "storeId",           "message": "storeId must be a valid number" },
+    { "field": "name",              "message": "name must be at least 1 characters" },
+    { "field": "email",             "message": "email should be a valid email" },
+    { "field": "role",              "message": "role must be one of: admin, member" },
+    { "field": "items[0].quantity", "message": "quantity must be >= 1" }
+  ]
+}
+```
+
+## Highlights
+
+- **One class for every source.** Body, query, route params, headers, session and uploaded files sit side by side in one DTO.
+- **Types drive casting.** Values are cast to the declared type, including `number`, `boolean`, `Date`, [Temporal](#temporal-nodejs-26),
+  enums, nested classes and lists, so `"42"` from a URL arrives as `42`.
+- **Schema mistakes surface at startup.** Invalid decorator combinations throw a `CargoSchemaError` when the route is
+  registered, not when the first request arrives.
+- **Fast, even when rejecting.** Parsing and validation run 1.2–1.4× faster than zod and 10–12× faster than
+  class-validator. Failures are passed on without `throw`, so rejecting a bad request costs about as much as accepting a good one.
+- **Just Express middleware.** `bindingCargo()` returns a regular `RequestHandler` and works alongside the middleware you already use.
 
 ## Installation
 
@@ -21,64 +84,200 @@ casts each value to its declared type, transforms and validates it, and hands yo
 npm install express-cargo reflect-metadata
 ```
 
----
-
-## TypeScript Configuration
-express-cargo uses TypeScript decorators and runtime type metadata.
-To use it properly, you need to install TypeScript and enable a few compiler options.
-
-### 1. Install TypeScript (if not already installed)
-```
-npm install -D typescript
-```
-
-### 2. Enable Decorator Support
-Add the following settings to your tsconfig.json:
+express-cargo relies on TypeScript decorators and the type metadata they emit. Enable both in `tsconfig.json`:
 
 ```json
 {
     "compilerOptions": {
         "experimentalDecorators": true,
-        "emitDecoratorMetadata": true
+        "emitDecoratorMetadata": true,
+        "esModuleInterop": true
     }
 }
 ```
 
----
+`esModuleInterop` is needed only for the `import express from 'express'` style used in these examples.
+express-cargo requires Node.js 20 or later, and Temporal fields need Node.js 26 or later.
 
 ## Quick Start
 
 ```ts
+import 'reflect-metadata'
 import express from 'express'
-import { Body, bindingCargo, getCargo, Min, Header, Params } from 'express-cargo'
+import { Body, Params, Min, MinLength, bindingCargo, getCargo, setCargoErrorHandler } from 'express-cargo'
 
-const app = express()
-app.use(express.json())
+class UpdateUserRequest {
+    @Params()
+    id!: number
 
-class RequestExample {
     @Body()
+    @MinLength(2)
     name!: string
 
     @Body()
     @Min(0)
     age!: number
-
-    @Params('id')
-    id!: number
-
-    @Header()
-    authorization!: string
 }
 
-app.post('/:id', bindingCargo(RequestExample), (req, res) => {
-    const data = getCargo<RequestExample>(req)
-    // write your code with bound data
+setCargoErrorHandler((err, req, res) => {
+    res.status(400).json({ errors: err.errors.map(e => ({ field: e.field, message: e.message })) })
+})
+
+const app = express()
+app.use(express.json())
+
+app.put('/users/:id', bindingCargo(UpdateUserRequest), (req, res) => {
+    const user = getCargo<UpdateUserRequest>(req)
+    res.json(user)
 })
 
 app.listen(3000)
 ```
 
----
+## How It Works
+
+### At startup: schema rules
+
+`bindingCargo(Class)` analyzes the class and every nested class it declares once, when the route is registered.
+If any of them breaks one of these rules, it throws a `CargoSchemaError` on the spot:
+
+- Every field has exactly one kind: a source decorator (`@Body`, `@Query`, …), `@Request` or `@Virtual`.
+- A field takes at most one type helper (`@Type`, `@List` or `@Enum`) and at most one missing-value decorator
+  (`@Optional` or `@Default`).
+- `@Enum` cannot be combined with `@Transform` or wrapped by `@Each`, and `@Transform` cannot be applied to an uploaded file.
+
+The one exception is a class returned by a `@Type` resolver function, `(data) => Class`. It is only known at request
+time, so it is checked the first time it is bound.
+
+### On each request: three passes
+
+```
+1. @Request fields   fn(req)
+2. source fields     read from source ─▶ cast to declared type ─▶ @Transform
+3. @Virtual fields   fn(object bound so far)
+```
+
+1. **`@Request(fn)`** fields run first. `fn` receives the raw Express `Request`, and its result is not cast.
+2. **Source fields** are read from their source, cast to the declared type and passed through `@Transform`.
+3. **`@Virtual(fn)`** fields run last. `fn` receives the object with every field from passes 1 and 2 already set.
+
+In all three passes, the resulting value then goes through missing-value handling and validation. A missing value
+(`undefined` or `null`) takes `@Default(value)` if one is set, becomes `null` under `@Optional()`, and otherwise fails
+with `"<field> is required"`. Either way, that field's validators are skipped.
+
+If every field passes, the instance is stored on the request, where `getCargo()` reads it. Otherwise a single
+`CargoValidationError` holding every field error goes to your [error handler](#error-handling).
+
+## Decorators
+
+Full signatures and examples are in the [decorator reference](https://beyond-imagination.github.io/express-cargo/decorators/overview).
+
+### Sources
+
+| Decorator                | Reads from                                                   |
+|--------------------------|--------------------------------------------------------------|
+| `@Body(key?)`            | `req.body`                                                   |
+| `@Query(key?)`           | `req.query`                                                  |
+| `@Params(key?)`, `@Uri`  | `req.params`                                                 |
+| `@Header(key?)`          | `req.headers`                                                |
+| `@Session(key?)`         | `req.session`                                                |
+| `@UploadedFile(key?)`    | a single uploaded file (needs a multipart parser such as multer) |
+| `@UploadedFiles(key?)`   | all uploaded files sharing a field name                      |
+
+`key` defaults to the property name. For multer setup, see [file uploads](https://beyond-imagination.github.io/express-cargo/decorators/file-upload).
+
+### Validators
+
+Every validator except `@Each` accepts an optional custom `message` as its last argument.
+
+| Kind         | Decorators                                                                                                                                                                                 |
+|--------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Number       | `@Min`, `@Max`, `@Range`                                                                                                                                                                   |
+| String       | `@Length`, `@MinLength`, `@MaxLength`, `@Contains`, `@Prefix`, `@Suffix`, `@Regexp`, `@Alpha`, `@Alphanumeric`, `@IsUppercase`, `@IsLowercase`                                            |
+| Format       | `@Email`, `@Uuid`, `@IsUrl`, `@IsJwt`, `@IsPhoneNumber`, `@IsTimeZone`, `@IsHexColor`, `@IsHexadecimal`, `@IsHash`                                                                       |
+| Comparison   | `@Equal`, `@NotEqual`, `@OneOf`, `@IsTrue`, `@IsFalse`                                                                                                                                     |
+| Date         | `@MinDate`, `@MaxDate`, `@MinDuration`, `@MaxDuration`                                                                                                                                     |
+| Array        | `@ListMinSize`, `@ListMaxSize`, `@ListContains`, `@ListNotContains`, `@Each(...validators)`                                                                                                |
+| Cross-field  | `@With(field)` (requires another field), `@Without(field)` (forbids another field)                                                                                                         |
+| Custom       | `@Validate(fn, message?)`                                                                                                                                                                  |
+
+### Types, transforms and missing values
+
+| Decorator                  | Purpose                                                                                                     |
+|----------------------------|-------------------------------------------------------------------------------------------------------------|
+| `@Type(() => Class, opts?)` | Bind a nested object. Supports circular references, resolver functions and a `discriminator` for [polymorphism](https://beyond-imagination.github.io/express-cargo/advanced/type-and-polymorphism). |
+| `@List(elementType)`       | Set the element type of an array: a class, or a name such as `'number'` or `'plainDate'`.                   |
+| `@Enum(enumObj)`           | Map the value onto a member of the enum and reject anything else.                                           |
+| `@Transform(fn)`           | Reshape the cast value before validation.                                                                   |
+| `@Request(fn)`             | Take a value from the raw `Request`, such as `req.user` set by Passport.                                    |
+| `@Virtual(fn)`             | Compute a value from the other bound fields.                                                                |
+| `@Optional()`              | Allow the value to be missing, in which case it becomes `null`.                                             |
+| `@Default(value)`          | Use `value` when the value is missing.                                                                      |
+
+Which of these can share a field is covered under [schema rules](#at-startup-schema-rules). A DTO can also extend
+another DTO and inherit its fields; see [inherited binding](https://beyond-imagination.github.io/express-cargo/advanced/inherited-binding).
+
+## Error Handling
+
+When validation fails, `bindingCargo` does not call your route handler and passes on a `CargoValidationError` instead.
+Its `errors` property lists every `CargoFieldError`, each with a `field` and a `message`. Nested fields are reported
+by path, such as `items[0].quantity`.
+
+Register a handler once, at startup:
+
+```ts
+import { setCargoErrorHandler } from 'express-cargo'
+
+setCargoErrorHandler((err, req, res, next) => {
+    res.status(400).json({
+        errors: err.errors.map(e => ({ field: e.field, message: e.message })),
+    })
+})
+```
+
+Without a registered handler, the error goes to `next(err)`, and Express answers with a 500 unless your error
+middleware catches it. To handle it there instead:
+
+```ts
+import { CargoValidationError } from 'express-cargo'
+import { Request, Response, NextFunction } from 'express'
+
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof CargoValidationError) {
+        return res.status(400).json({ errors: err.errors.map(e => ({ field: e.field, message: e.message })) })
+    }
+    next(err)
+})
+```
+
+## Temporal (Node.js 26+)
+
+On Node.js 26 or later, fields can be declared as built-in
+[`Temporal`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal) types:
+`Instant`, `ZonedDateTime`, `PlainDateTime`, `PlainDate`, `PlainTime`, `PlainYearMonth`, `PlainMonthDay` and `Duration`.
+Strings are parsed with `Temporal.X.from()`. Every type except `Instant` also accepts an object in a JSON body,
+such as `{ "year": 2026, "month": 3, "day": 1 }`.
+
+```ts
+class BookingRequest {
+    @Body()
+    @MinDate(() => Temporal.Now.plainDateISO())
+    checkIn!: Temporal.PlainDate
+
+    @Body()
+    @MinDuration('PT30M')
+    @MaxDuration('PT4H')
+    length!: Temporal.Duration
+
+    @Body()
+    @List('plainDate')
+    holidays!: Temporal.PlainDate[]
+}
+```
+
+On Node.js 20–24, `Date` works as usual, but a class that declares a Temporal field throws a `CargoSchemaError` at
+startup. Temporal polyfills are not supported. TypeScript ships Temporal types from version 6.0 (`"lib": ["ESNext"]`).
+For input formats and caveats, see the [Temporal guide](https://beyond-imagination.github.io/express-cargo/advanced/temporal).
 
 ## Benchmarks
 
@@ -130,241 +329,20 @@ which are enough for a quick check.
 
 See [apps/benchmarks](apps/benchmarks/README.md) for the scenarios and options.
 
----
+## Repository Layout
 
-## Documentation
+| Path                      | Contents                                         |
+|---------------------------|--------------------------------------------------|
+| `packages/express-cargo`  | The library: `src/` and its tests                |
+| `apps/docs`               | Documentation site (Docusaurus)                  |
+| `apps/example`            | Example Express app                              |
+| `apps/example-cjs`        | Example app that loads express-cargo with `require()` |
+| `apps/benchmarks`         | Benchmarks against zod and class-validator       |
 
-Full guide and API reference:  
-👉 [express-cargo Documentation](https://beyond-imagination.github.io/express-cargo/)
+## Contributing
 
----
-
-## Why express-cargo?
-
-* **Fast**: In the benchmark below, express-cargo parses and validates a request 1.2–1.4× faster than zod and 10–12× faster than class-validator + class-transformer.
-* **Cheap rejections**: Validation failures go to the error handler without throwing, so rejecting a bad request costs about as much as accepting a good one — 4× less than zod and 13× less than class-validator.
-* **One class for every source**: A single DTO reads from body, query, params, headers, session and uploaded files. No merging `req.body`, `req.params` and `req.query` by hand before validating.
-* **Types drive casting**: Values are cast from the declared TypeScript type (`number`, `boolean`, `Date`, Temporal, enums, nested classes and lists), so `"35"` in a query string arrives as `35`.
-* **Type safety**: The handler receives an instance of the class you declared, fully typed.
-* **Plain Express middleware**: `bindingCargo()` is an ordinary middleware and works alongside the middleware you already use.
-
----
-
-### Binding Decorators
-
-| Decorator          | Description                                                       | Example                                          |
-|--------------------|-------------------------------------------------------------------|--------------------------------------------------|
-| `@Body()`          | Binds a field from `req.body`                                     | `@Body() name: string`                           |
-| `@Query()`         | Binds a field from `req.query`                                    | `@Query() page: number`                          |
-| `@Params()`        | Binds a field from `req.params`                                   | `@Params() id: string`                           |
-| `@Uri()`           | alias of `@Params()`                                              | `@Uri() id: string`                              |
-| `@Header()`        | Binds a field from `req.headers`                                  | `@Header() token: string`                        |
-| `@Session()`       | Binds a field from `req.session`                                  | `@Session() userId: string`                      |
-| `@UploadedFile()`  | Binds a single uploaded file from a `multipart/form-data` request | `@UploadedFile() avatar: Express.Multer.File`    |
-| `@UploadedFiles()` | Binds all uploaded files sharing a field name as an array         | `@UploadedFiles() photos: Express.Multer.File[]` |
-
-> File binding needs a multipart parser (e.g. [multer](https://github.com/expressjs/multer)) to run before `bindingCargo`. See [File Upload Decorators](https://beyond-imagination.github.io/express-cargo/decorators/file-upload) for details.
-
-### Validation Decorators
-
-| Decorator                                                                     | Description                                                                                                                                                      | Example                                                                                                                  |
-|-------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `@Min(minimum: number)`                                                       | Number must be greater than or equal to `minimum`.                                                                                                               | `@Min(18) age!: number`                                                                                                  |
-| `@Max(maximum: number)`                                                       | Number must be less than or equal to `maximum`.                                                                                                                  | `@Max(100) score!: number`                                                                                               |
-| `@Range(min: number, max: number)`                                            | Number must be between `min` and `max` (inclusive).                                                                                                              | `@Range(1, 5) rating!: number`                                                                                           |
-| `@Contains(seed: string)`                                                     | String must contain `seed`.                                                                                                                                      | `@Contains('hello') greeting!: string`                                                                                   |
-| `@Prefix(prefixText: string)`                                                 | String must start with `prefixText`.                                                                                                                             | `@Prefix('IMG_') fileName!: string`                                                                                      |
-| `@Suffix(suffixText: string)`                                                 | String must end with `suffixText`.                                                                                                                               | `@Suffix('.jpg') fileName!: string`                                                                                      |
-| `@Length(value: number)`                                                      | String length must be exactly `value`.                                                                                                                           | `@Length(6) otp!: string`                                                                                                |
-| `@MinLength(min: number)`                                                     | String length must be greater than or equal to `min`.                                                                                                            | `@MinLength(8) password!: string`                                                                                        |
-| `@MaxLength(max: number)`                                                     | String length must be less than or equal to `max`.                                                                                                               | `@MaxLength(20) username!: string`                                                                                       |
-| `@Equal(value: any)`                                                          | Value must be strictly equal to `value`. Dates and Temporal values are compared by value.                                                                        | `@Equal('production') env!: string`                                                                                      |
-| `@NotEqual(value: any)`                                                       | Value must not be equal to `value`. Dates and Temporal values are compared by value.                                                                             | `@NotEqual('admin') role!: string`                                                                                       |
-| `@IsTrue()`                                                                   | Value must be `true`.                                                                                                                                            | `@IsTrue() acceptedTerms!: boolean`                                                                                      |
-| `@IsFalse()`                                                                  | Value must be `false`.                                                                                                                                           | `@IsFalse() blocked!: boolean`                                                                                           |
-| `@OneOf(options: readonly any[])`                                             | Value must be one of `options`. Dates and Temporal values are compared by value.                                                                                 | `@OneOf(['credit','debit'] as const) method!: 'credit' \| 'debit'`                                                       |
-| `@ListContains(values: any[], comparator?: (expected, actual) => boolean)`    | The array must contain all specified values. When `comparator` is provided, all comparisons are delegated to it.                                                 | `@ListContains([1, 2]) nums!: number[]`<br>`@ListContains(['a'], (e, a) => a.toLowerCase() === e) strs!: string[]`       |
-| `@ListNotContains(values: any[], comparator?: (expected, actual) => boolean)` | The array must NOT contain any of the specified values. When `comparator` is provided, all comparisons are delegated to it.                                      | `@ListNotContains([1, 2]) nums!: number[]`<br>`@ListNotContains(['a'], (e, a) => a.toLowerCase() === e) strs!: string[]` |
-| `@ListMaxSize(max: number, message?)`                                         | The array must contain no more than `max` elements.                                                                                                              | `@ListMaxSize(5) tags!: string[]`                                                                                        |
-| `@ListMinSize(min: number, message?)`                                         | The array must contain at least `min` elements.                                                                                                                  | `@ListMinSize(5) tags!: string[]`                                                                                        |
-| `@Each(...args: (Validator \| Function)[])`                                   | Applies validation rules to every individual element within an array. Wraps validation decorators only.                                                          | `@Each(Length(10)) tags!: string[]`                                                                                      |
-| `@Validate(validateFn, message?)`                                             | Custom validation function.                                                                                                                                      | `@Validate(v => typeof v === 'string' && v.includes('@'), 'invalid email') email!: string`                               |
-| `@Regexp(pattern: RegExp, message?)`                                          | String must match the given regular expression.                                                                                                                  | `@Regexp(/^[0-9]+$/, 'digits only') phone!: string`                                                                      |
-| `@Email()`                                                                    | String must be email format.                                                                                                                                     | `@Email() email!: string`                                                                                                |
-| `@Uuid(version?, message?)`                                                   | Validates that the field is a valid UUID, optionally restricted to a specific version (v1, v3, v4, or v5).                                                       | `@Uuid('v4') requestId!: string`                                                                                         |
-| `@Alpha(message?: string)`                                                    | Validates that the field contains alphabetic characters (A–Z, a–z) only.                                                                                         | `@Alpha() firstName!: string`                                                                                            |
-| `@Alphanumeric(message?: string)`                                             | Validates that the field contains alphanumeric characters (A-Z, a-z, 0-9) only.                                                                                  | `@Alphanumeric() productCode!: string`                                                                                   |
-| `@IsUppercase(message?: string)`                                              | Validates that the field contains only uppercase characters.                                                                                                     | `@IsUppercase() countryCode!: string`                                                                                    |
-| `@IsLowercase(message?: string)`                                              | Validates that the field contains only lowercase characters.                                                                                                     | `@IsLowercase() username!: string`                                                                                       |
-| `@IsJwt(message?: string)`                                                    | Validates that the field is a valid JSON Web Token (JWT) in `header.payload.signature` format using Base64URL characters.                                        | `@IsJwt() accessToken!: string`                                                                                          |
-| `@IsUrl(options?: IsUrlOptions, message?: string)`                            | Validates that the field is a valid URL. `http`, `https`, and `ftp` protocols are allowed by default. Use `options.protocols` to customize allowed protocols.    | `@IsUrl() website!: string`                                                                                              |
-| `@IsPhoneNumber(region?: CountryCode, message?: string)`                      | Validates that the field is a valid phone number using libphonenumber-js. Supports all countries. With a region, local formats are accepted.                     | `@IsPhoneNumber('KR') phone!: string`                                                                                    |
-| `@IsTimeZone(message?: string)`                                               | Validates that the field is a valid IANA timezone identifier (e.g., `Asia/Seoul`, `UTC`). Uses the built-in `Intl` API.                                          | `@IsTimeZone() tz!: string`                                                                                              |
-| `@IsHexColor(message?: string)`                                               | Validates that the field is a valid hex color code. Supports `#RGB`, `#RGBA`, `#RRGGBB`, and `#RRGGBBAA` formats (case-insensitive). The `#` prefix is required. | `@IsHexColor() color!: string`                                                                                           |
-| `@IsHexadecimal(message?: string)`                                            | Validates that the field is a hexadecimal number (characters `0-9` and `a-f`, case-insensitive). The `0x` prefix is also allowed.                                | `@IsHexadecimal() color!: string`                                                                                        |
-| `@IsHash(algorithm: HashAlgorithm, message?: string)`                         | Validates that the field is a valid hash string for the given algorithm. Supported: `md5`, `sha1`, `sha256`, `sha384`, `sha512`, `crc32`, `crc32b`.              | `@IsHash('sha256') checksum!: string`                                                                                    |
-| `@MinDate(min, message?)`                                                     | Value must be on or after `min`. `min` is a `Date`, a [Temporal](#temporal-nodejs-26) value of the field's type, or a function returning one.                    | `@MinDate(new Date('2000-01-01')) createdAt!: Date`                                                                      |
-| `@MaxDate(max, message?)`                                                     | Value must be on or before `max`. `max` is a `Date`, a [Temporal](#temporal-nodejs-26) value of the field's type, or a function returning one.                   | `@MaxDate(new Date('2099-12-31')) createdAt!: Date`                                                                      |
-| `@MinDuration(min, message?)`                                                 | A `Temporal.Duration` must be at least `min`, given as a `Duration` or an ISO 8601 string. Node.js 26+.                                                          | `@MinDuration('PT5M') length!: Temporal.Duration`                                                                        |
-| `@MaxDuration(max, message?)`                                                 | A `Temporal.Duration` must be at most `max`, given as a `Duration` or an ISO 8601 string. Node.js 26+.                                                           | `@MaxDuration('PT2H') length!: Temporal.Duration`                                                                        |
-| `@With(fieldName: string)`                                                    | Validates that if the decorated field has a value, the specified target field (fieldName) must also have a value, establishing a mandatory dependency.           | `@With('price') discountRate?: number`                                                                                   |
-| `@Without(fieldName: string)`                                                 | Validates that if the decorated field has a value, the specified target field (fieldName) must NOT have a value, establishing a mutually exclusive relationship. | `@Without('isGuest') password?: string`                                                                                  |
-
----
-
-### Transform Decorators
-
-| Decorator                  | Description                               | Example                                                                 |
-|----------------------------|-------------------------------------------|-------------------------------------------------------------------------|
-| `@Transform(transformer)`  | Transform the parsed value                | `@Transform(v => v.trim()) name!: string`                               |
-| `@Request<T>(transformer)` | Extract value from Express Request object | `@Request<object>(req => req.user!) user!: object`                       |
-| `@Virtual(transformer)`    | Compute value from other fields           | `@Virtual(obj => obj.firstName + ' ' + obj.lastName) fullName!: string` |
-
-### Binding Order and Priority
-
-`bindingCargo()` fills each request object in a fixed order. This matters when a field uses a transformer or when a computed field depends on other fields.
-
-#### When the Value Exists
-
-1. The `@Request()` decorator runs first. Its transformer receives the raw Express `Request` object and bypasses source lookup and built-in type casting.
-2. Source decorators run next: `@Body()`, `@Query()`, `@Params()`, `@Uri()`, `@Header()`, and `@Session()`.
-   The value is read from the selected request source, type-cast to the declared property type, passed through `@Transform()` when present, and then validated.
-3. The `@Virtual()` decorator runs last. Its transformer receives the request object after request and source fields have been bound.
-
-#### Passport.js Example
-
-Passport sets the authenticated user on `req.user`. Run Passport authentication before `bindingCargo()`, then bind that object with `@Request<object>`.
-
-```ts
-import passport from 'passport'
-import { Request, bindingCargo, getCargo } from 'express-cargo'
-
-class PassportRequest {
-    @Request<object>(req => req.user!)
-    user!: object
-}
-
-app.get('/passport', passport.authenticate('bearer', { session: false }), bindingCargo(PassportRequest), (req, res) => {
-    const cargo = getCargo<PassportRequest>(req)
-    res.json(cargo)
-})
-```
-
-`@Request` assigns `req.user` as-is without built-in type casting. Use an application-specific type instead of `object` when code needs access to fields such as `user.id`.
-
-```ts
-class OrderRequest {
-    @Body()
-    price!: number
-
-    @Body()
-    quantity!: number
-
-    @Virtual((order: OrderRequest) => order.price * order.quantity)
-    total!: number
-}
-```
-
-In this example, `price` and `quantity` are bound before `total` is computed.
-
-#### When the Value Is Missing
-
-When a value is `undefined` or `null`, express-cargo handles it in this order:
-
-1. `@Default(value)` uses the default value.
-2. `@Optional()` sets the property to `null`.
-3. If neither is present, a required-field error is added.
-
-After a missing value is handled by one of these paths, the remaining transform and validation steps for that field are skipped.
-
-### Type Helper Decorators
-
-| Decorator                          | Description                                                                                                           | Example                           |
-|------------------------------------|-----------------------------------------------------------------------------------------------------------------------|-----------------------------------|
-| `@Type(typeFn, options?)`          | Specifies the class used to transform raw data. Supports dynamic class resolution and resolves circular dependencies. | `@Type(() => User) user!: User`   |
-| `@List(elementType)`               | Specify array element type                                                                                            | `@List(String) tags!: string[]`   |
-| `@Enum(enumObj: object, message?)` | Maps the value onto a member of `enumObj`, and rejects a value that is not a member.                                  | `@Enum(UserRole) role!: UserRole` |
-
-> A field takes at most one type helper. `@Enum` installs its own transformer, so it cannot be combined with `@Transform`, and `@Each` cannot wrap it. See [Type Helper Decorators](https://beyond-imagination.github.io/express-cargo/decorators/type-helpers) for details.
-
-### Missing-Value Decorators
-
-| Decorator         | Description                                      | Example                      |
-|-------------------|--------------------------------------------------|------------------------------|
-| `@Optional()`     | Skip validation when value is null or undefined. | `@Optional() value?: number` |
-| `@Default(value)` | Set default value when field is missing          | `@Default(0) count!: number` |
-
-> A field takes a single missing-value strategy; `@Optional` and `@Default` cannot be combined.
-
-### Temporal (Node.js 26+)
-
-On Node.js 26 or later, fields can use the built-in [`Temporal`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal) types:
-`Instant`, `ZonedDateTime`, `PlainDateTime`, `PlainDate`, `PlainTime`, `PlainYearMonth`, `PlainMonthDay` and `Duration`.
-Strings are parsed with `Temporal.X.from()`, and a request body may also send an object such as `{ "year": 2026, "month": 3, "day": 1 }`.
-
-```ts
-class BookingRequest {
-    @Body()
-    @MinDate(() => Temporal.Now.plainDateISO())
-    checkIn!: Temporal.PlainDate
-
-    @Body()
-    @MinDuration('PT30M')
-    @MaxDuration('PT4H')
-    length!: Temporal.Duration
-
-    @Body()
-    @List('plainDate')
-    holidays!: Temporal.PlainDate[]
-}
-```
-
-> On Node.js 20–24, `Date` works as before; a DTO that declares a Temporal field stops the app at startup with a `CargoSchemaError`. Temporal polyfills are not supported. TypeScript ships Temporal types from 6.0 (`"lib": ["ESNext"]`). See the [Temporal guide](https://beyond-imagination.github.io/express-cargo/advanced/temporal) for input formats, validators and caveats.
-
-### Error Handling
-
-When validation fails, `bindingCargo` throws a `CargoValidationError` containing a list of `CargoFieldError` objects. You can handle it using `setCargoErrorHandler` (recommended) or Express's built-in error middleware.
-
-**Option 1: `setCargoErrorHandler` (Recommended)**
-
-Register a global handler once at app startup:
-
-```ts
-import { setCargoErrorHandler, CargoValidationError } from 'express-cargo'
-
-setCargoErrorHandler((err, req, res, next) => {
-    res.status(400).json({
-        error: 'Validation failed',
-        details: err.errors.map(e => ({
-            field: e.field,
-            message: e.message,
-        })),
-    })
-})
-```
-
-**Option 2: Express Error Middleware**
-
-```ts
-import { CargoValidationError } from 'express-cargo'
-import { Request, Response, NextFunction } from 'express'
-
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-    if (err instanceof CargoValidationError) {
-        return res.status(400).json({
-            error: 'Validation failed',
-            details: err.errors.map(e => ({
-                field: e.field,
-                message: e.message,
-            })),
-        })
-    }
-    next(err)
-})
-```
-
-> If `setCargoErrorHandler` is registered, it takes priority over the Express error middleware. The Express error middleware will only receive the error if `next(err)` is called inside `setCargoErrorHandler`.
+Issues and pull requests are welcome. See [DEVELOPMENT.md](DEVELOPMENT.md) for setup, build and test commands.
 
 ## License
 
-MIT
+[MIT](LICENSE)
