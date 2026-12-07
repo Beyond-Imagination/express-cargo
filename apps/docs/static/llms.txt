@@ -1,43 +1,118 @@
 # express-cargo
 
-Express-cargo is a TypeScript-based Express.js middleware for structured request data handling using decorators. It simplifies validation, transformation, and data binding in your Express controllers.
+> express-cargo is Express.js middleware that binds request data (body, query, params, headers, session, uploaded files) onto a TypeScript class instance, casts each field to its declared type, and validates it with decorators. It is not class-validator, class-transformer or NestJS: their decorators (`@IsString`, `@IsOptional`, `@ValidateNested`, ...) do not exist here.
 
-## Key Features
+For the complete, verified API reference and a table of common mistakes, read [llms-full.txt](https://beyond-imagination.github.io/express-cargo/llms-full.txt). The same guide ships in the npm package as `node_modules/express-cargo/AI_GUIDE.md`.
 
-- **Decorators**: Use `@Body`, `@Query`, `@Params`, etc., to bind request data.
-- **Validation**: Built-in validation using `class-validator` like decorators (e.g., `@IsString`, `@Min`, `@Max`).
-- **Transformation**: Transform request data automatically (e.g., string to number).
-- **Type Safety**: strict TypeScript support.
+## Setup
 
-## Installation
+- `npm install express-cargo reflect-metadata` (Node.js >= 20)
+- `tsconfig.json`: `"experimentalDecorators": true`, `"emitDecoratorMetadata": true`
+- `import 'reflect-metadata'` as the first line of the entry file
+- `app.use(express.json())` before routes that read `@Body`
 
-```bash
-npm install express-cargo
-# or
-pnpm add express-cargo
-```
-
-## Basic Usage
+## Example
 
 ```typescript
-import { bindingCargo, getCargo, Query, Min } from 'express-cargo';
-import express from 'express';
+import 'reflect-metadata'
+import express from 'express'
+import { Body, Email, Min, MinLength, Optional, Query, Default, Type, bindingCargo, getCargo } from 'express-cargo'
 
-class UserRequest {
-    @Query('id')
-    @Min(1)
-    userId: number;
+class Address {
+    @Body()
+    city!: string
 }
 
-const app = express();
+class CreateUserRequest {
+    @Body()
+    @MinLength(3)
+    name!: string
 
-app.get('/user', bindingCargo(UserRequest), (req, res) => {
-    // strictly typed
-    const { userId } = getCargo<UserRequest>(req);
-    res.json({ userId });
-});
+    @Body()
+    @Email()
+    email!: string
+
+    @Body()
+    @Min(0)
+    age!: number
+
+    @Body()
+    @Optional()
+    @Type(() => Address)
+    address?: Address
+}
+
+class ListUsersRequest {
+    @Query()
+    @Default(1)
+    @Min(1)
+    page!: number
+}
+
+const app = express()
+app.use(express.json())
+
+app.post('/users', bindingCargo(CreateUserRequest), (req, res) => {
+    const body = getCargo<CreateUserRequest>(req)
+    res.status(201).json(body)
+})
+
+app.get('/users', bindingCargo(ListUsersRequest), (req, res) => {
+    const { page } = getCargo<ListUsersRequest>(req) // already a number
+    res.json({ page })
+})
 ```
 
-## Documentation
+## Rules
 
-Full documentation is available at https://beyond-imagination.github.io/express-cargo/
+- Every field needs exactly one of `@Body`, `@Query`, `@Params` (alias `@Uri`), `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`, `@Request`, `@Virtual`. Fields of nested classes use `@Body()` too. Otherwise `bindingCargo()` throws `CargoSchemaError` at startup.
+- The declared TS type drives casting (`string`, `number`, `boolean`, `Date`, a class, arrays). No type-check decorators (`IsString`, `IsNumber`, ...) exist or are needed. `boolean` is `true` only for `true` or `'true'`; any other value becomes `false` without an error. Union types (`boolean | string`), `any` and `object` are not cast; to reject non-boolean input, declare `boolean | string`, normalize with `@Transform` and check with `@Validate(v => typeof v === 'boolean')`.
+- Use classes, not interfaces, for nested objects, with `@Type(() => Class)`. Arrays need `@List(String | Number | Boolean | Date | Class)` or `@Type(() => Class)`.
+- Fields are required by default (`<field> is required`). Use `@Optional()` (binds `null`) or `@Default(value)`, never both.
+- Validate array elements with `@Each(Validator(), ...)`.
+- `@With('b')` / `@Without('b')` only see fields declared above them: declare `b` first.
+- Nested errors carry the full path in `field` (`address.city`); `message` names only the leaf key.
+- `field` is the source key and the default message uses the property name (`@Header('x-api-key') apiKey` → `field: 'x-api-key'`, message `apiKey ...`). `@MinDate`/`@MaxDate` default messages print local `Date.toString()`. Pass a custom message when clients see the text.
+- A discriminator value not listed in `subTypes` binds as the base class without an error; add `@OneOf([...])` to the discriminator property.
+- There is no decorator to exclude a field from the result; destructure it out in the handler (e.g. a password). Check uploaded files with `@Validate(file => ...)`.
+- Read the result with `getCargo<Class>(req)`, not `req.body`. Handle failures with `setCargoErrorHandler((err, req, res, next) => ...)`; `err` is a `CargoValidationError` whose `errors` is a list of `{ field, message }`.
+- Every validator except `@Each` takes an optional custom message as its last argument.
+- A missing field's validators are skipped, including when `@Default` supplies the value. A `@Request(fn)` result is not cast to the declared type.
+
+## Decorators
+
+- Source: `@Body`, `@Query`, `@Params`, `@Uri`, `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`
+- Computed: `@Request(req => value)`, `@Virtual(obj => value)`
+- Missing values: `@Optional`, `@Default`
+- Type helpers: `@Type`, `@List`, `@Enum`
+- Transform: `@Transform`
+- Numbers: `@Min`, `@Max`, `@Range`
+- Strings: `@MinLength`, `@MaxLength`, `@Length`, `@Contains`, `@Prefix`, `@Suffix`, `@Regexp`, `@Email`, `@Alpha`, `@Alphanumeric`, `@IsUppercase`, `@IsLowercase`, `@Uuid`, `@IsJwt`, `@IsPhoneNumber`, `@IsTimeZone`, `@IsHexColor`, `@IsHexadecimal`, `@IsHash`, `@IsUrl`
+- Comparison: `@Equal`, `@NotEqual`, `@OneOf`, `@IsTrue`, `@IsFalse`, `@Validate`
+- Dates: `@MinDate`, `@MaxDate`, `@MinDuration`, `@MaxDuration`
+- Arrays: `@ListMinSize`, `@ListMaxSize`, `@ListContains`, `@ListNotContains`, `@Each`
+- Cross-field: `@With`, `@Without`
+
+## Docs
+
+- [Getting started](https://beyond-imagination.github.io/express-cargo/getting-started): installation and first route
+- [Source decorators](https://beyond-imagination.github.io/express-cargo/decorators/source-decorators): `@Body`, `@Query`, `@Params`, `@Header`, `@Session`
+- [Validators](https://beyond-imagination.github.io/express-cargo/decorators/validators): every validation decorator
+- [Transforms](https://beyond-imagination.github.io/express-cargo/decorators/transforms): `@Transform`, `@Request`
+- [Virtual fields](https://beyond-imagination.github.io/express-cargo/decorators/virtual): computed fields
+- [Missing fields](https://beyond-imagination.github.io/express-cargo/decorators/missing-fields): `@Optional`, `@Default`
+- [Type helpers](https://beyond-imagination.github.io/express-cargo/decorators/type-helpers): `@Type`, `@List`, `@Enum`
+- [File upload](https://beyond-imagination.github.io/express-cargo/decorators/file-upload): `@UploadedFile`, `@UploadedFiles`
+- [Nested binding](https://beyond-imagination.github.io/express-cargo/advanced/nested-binding)
+- [Type and polymorphism](https://beyond-imagination.github.io/express-cargo/advanced/type-and-polymorphism)
+- [Inherited binding](https://beyond-imagination.github.io/express-cargo/advanced/inherited-binding)
+- [Temporal](https://beyond-imagination.github.io/express-cargo/advanced/temporal): Temporal types on Node.js 26+
+
+## Optional
+
+- [FAQ](https://beyond-imagination.github.io/express-cargo/faq)
+- [Custom transformer](https://beyond-imagination.github.io/express-cargo/advanced/custom-transformer)
+- [List decorator](https://beyond-imagination.github.io/express-cargo/advanced/list-decorator)
+- [Example: basic usage](https://beyond-imagination.github.io/express-cargo/examples/basic-usage)
+- [Example: nested request](https://beyond-imagination.github.io/express-cargo/examples/nested-request)
+- [Example: validation errors](https://beyond-imagination.github.io/express-cargo/examples/validation-errors)

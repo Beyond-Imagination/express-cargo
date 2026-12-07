@@ -3,6 +3,7 @@
 .idea
 .vscode
 .vercel
+.omc
 
 node_modules
 dist
