@@ -65,7 +65,7 @@ app.get('/users', bindingCargo(ListUsersRequest), (req, res) => {
 
 ## Rules
 
-- Every field needs exactly one of `@Body`, `@Query`, `@Params` (alias `@Uri`), `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`, `@Request`, `@Virtual`. Fields of nested classes use `@Body()` too. Otherwise `bindingCargo()` throws `CargoSchemaError` at startup.
+- Every field needs exactly one of `@Body`, `@Query`, `@Params` (alias `@Uri`), `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`, `@Request`, `@Virtual`. Fields of a nested class use the same source decorator as the parent field (`@Body()` under `@Body()`, `@Query()` under `@Query()`); a different one reads the top-level request without an error. Otherwise `bindingCargo()` throws `CargoSchemaError` at startup.
 - The declared TS type drives casting (`string`, `number`, `boolean`, `Date`, a class, arrays). No type-check decorators (`IsString`, `IsNumber`, ...) exist or are needed. `boolean` is `true` only for `true` or `'true'`; any other value becomes `false` without an error. Union types (`boolean | string`), `any` and `object` are not cast; to reject non-boolean input, declare `boolean | string`, normalize with `@Transform` and check with `@Validate(v => typeof v === 'boolean')`.
 - Use classes, not interfaces, for nested objects, with `@Type(() => Class)`. Arrays need `@List(String | Number | Boolean | Date | Class)` or `@Type(() => Class)`.
 - Fields are required by default (`<field> is required`). Use `@Optional()` (binds `null`) or `@Default(value)`, never both.
@@ -77,6 +77,7 @@ app.get('/users', bindingCargo(ListUsersRequest), (req, res) => {
 - There is no decorator to exclude a field from the result; destructure it out in the handler (e.g. a password). Check uploaded files with `@Validate(file => ...)`.
 - Read the result with `getCargo<Class>(req)`, not `req.body`. Handle failures with `setCargoErrorHandler((err, req, res, next) => ...)`; `err` is a `CargoValidationError` whose `errors` is a list of `{ field, message }`.
 - Every validator except `@Each` takes an optional custom message as its last argument.
+- Keep request classes (`requests/<domain>.ts`) and routers (`routes/<domain>.ts` with `express.Router()`) in separate files. A router mounted on a path with parameters needs `Router({ mergeParams: true })`, or `@Params` fields from the mount path are missing.
 - A missing field's validators are skipped, including when `@Default` supplies the value. A `@Request(fn)` result is not cast to the declared type.
 
 ## Decorators

@@ -14,6 +14,8 @@ Declare one class, and your handler receives a typed, cast and validated object.
 
 </div>
 
+> **For AI coding assistants:** before writing code with express-cargo, read [`AI_GUIDE.md`](https://github.com/Beyond-Imagination/express-cargo/blob/develop/packages/express-cargo/AI_GUIDE.md) (`node_modules/express-cargo/AI_GUIDE.md` once installed). Use only the decorators and functions it lists, and do not use class-validator decorators.
+
 ---
 
 ```ts

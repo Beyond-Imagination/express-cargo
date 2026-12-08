@@ -134,7 +134,7 @@ app.get('/users/:id', bindingCargo(GetUserRequest), (req, res) => {
 
 ## Rules to follow
 
-- **Every field needs exactly one "kind" decorator**: a source decorator (`@Body`, `@Query`, `@Params`/`@Uri`, `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`), or `@Request`, or `@Virtual`. This applies to fields of nested classes too: their fields also use `@Body()` (the source is resolved relative to the parent object).
+- **Every field needs exactly one "kind" decorator**: a source decorator (`@Body`, `@Query`, `@Params`/`@Uri`, `@Header`, `@Session`, `@UploadedFile`, `@UploadedFiles`), or `@Request`, or `@Virtual`. This applies to fields of nested classes too: **use the same source decorator as the parent field**, and it reads relative to the nested value. A nested class under `@Body()` uses `@Body()`; one under `@Query()` uses `@Query()`. A different source in the child (e.g. `@Body()` under a `@Query()` parent) reads the top-level request instead, without an error.
 - **Use the definite-assignment `!`** on required fields (`name!: string`) and `?` on optional ones, so the class compiles under `strict`.
 - **Declare a real type on every field.** Casting is driven by `emitDecoratorMetadata`: `string`, `number`, `boolean`, `Date`, a class, or an array. `interface` and `type` aliases are erased at runtime; use a **class** plus `@Type(() => Class)` for nested objects.
 - **Fields are required by default.** A missing (`undefined`/`null`) field fails with `<field> is required` unless it has `@Optional()` (binds `null`, skips its validators) or `@Default(value)`. Never apply both `@Optional` and `@Default` to one field.
@@ -143,6 +143,7 @@ app.get('/users/:id', bindingCargo(GetUserRequest), (req, res) => {
 - **Register `bindingCargo(Class)` on the route, then read with `getCargo<Class>(req)`.** Do not read `req.body`/`req.query` directly in the handler.
 - **Schema mistakes fail at startup.** `bindingCargo()` checks the class and every nested class when the route is registered and throws `CargoSchemaError` listing every violation. Treat that error as a bug in the DTO, not as a runtime condition to catch. The one exception is a class returned by a `@Type` resolver function `(data) => Class`, which is only known at request time and is checked the first time it is bound.
 - **Every validator except `@Each` takes an optional custom message as its last argument**: a string or `(property, value) => string`.
+- **Keep request classes and routers in separate files**: request classes in `requests/<domain>.ts`, routes in `routes/<domain>.ts` with `express.Router()`, and `app.ts` only wires them together. See [Project layout](#project-layout).
 
 ## Casting behavior
 
@@ -275,6 +276,81 @@ Per source field: missing check on the raw value (`@Optional`/`@Default`) → ca
 `ClassConstructor`, `ArrayElementType`, `ArrayComparator`, `CargoErrorMessage`, `TypedPropertyDecorator`, `TypeThunk`, `TypeResolver`, `TypeOptions`, `DiscriminatorOptions`, `UuidVersion`, `HashAlgorithm`, `IsUrlOptions`, `TemporalLike`, `TemporalDurationLike`, `CargoErrorHandler`, `CargoFile`, `CargoFileLocator`
 
 ## Recipes
+
+### Project layout
+
+Put request classes and routers in separate files, one pair per domain:
+
+```text
+src/
+├── app.ts            # express(), parsers, error handler, mounts routers
+├── requests/
+│   ├── users.ts      # request classes for /users
+│   └── bookings.ts
+└── routes/
+    ├── users.ts      # express.Router() for /users
+    └── bookings.ts
+```
+
+```typescript
+// src/requests/users.ts
+import { Body, Email, MinLength, Params, Uuid } from 'express-cargo'
+
+export class CreateUserRequest {
+    @Body()
+    @MinLength(3)
+    name!: string
+
+    @Body()
+    @Email()
+    email!: string
+}
+
+export class GetUserRequest {
+    @Params()
+    @Uuid()
+    userId!: string
+}
+```
+
+```typescript
+// src/routes/users.ts
+import { Router } from 'express'
+import { bindingCargo, getCargo } from 'express-cargo'
+import { CreateUserRequest, GetUserRequest } from '../requests/users'
+
+export const usersRouter = Router()
+
+usersRouter.post('/', bindingCargo(CreateUserRequest), (req, res) => {
+    res.status(201).json(getCargo<CreateUserRequest>(req))
+})
+
+usersRouter.get('/:userId', bindingCargo(GetUserRequest), (req, res) => {
+    const { userId } = getCargo<GetUserRequest>(req)
+    res.json({ userId })
+})
+```
+
+```typescript
+// src/app.ts
+import 'reflect-metadata'
+import express, { NextFunction, Request, Response } from 'express'
+import { CargoValidationError, setCargoErrorHandler } from 'express-cargo'
+import { bookingsRouter } from './routes/bookings'
+import { usersRouter } from './routes/users'
+
+export const app = express()
+app.use(express.json())
+
+setCargoErrorHandler((err: CargoValidationError, req: Request, res: Response, next: NextFunction) => {
+    res.status(400).json({ errors: err.errors.map(e => ({ field: String(e.field), message: e.message })) })
+})
+
+app.use('/users', usersRouter)
+app.use('/events/:eventId/bookings', bookingsRouter)
+```
+
+A router mounted on a path with parameters (`/events/:eventId/bookings`) must be created with `Router({ mergeParams: true })`. Otherwise `req.params.eventId` is empty inside it and a `@Params('eventId')` field fails with `eventId is required`.
 
 ### Polymorphic body with a discriminator
 
