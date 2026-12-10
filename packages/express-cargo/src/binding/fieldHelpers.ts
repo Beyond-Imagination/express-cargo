@@ -1,6 +1,7 @@
 import { CargoFieldError } from '../errors'
 import { CargoFieldMetadata } from '../metadata'
 import { castDateDefault } from '../dateLike'
+import { CrossFieldValidatorRule } from '../validatorRule'
 
 // Marks errors raised because a value could not be cast to the field's type. The property is a non-enumerable
 // symbol, so the error stays a plain CargoFieldError for users; a WeakSet lookup measured slower on this path.
@@ -47,12 +48,38 @@ export function getFieldKey(meta: CargoFieldMetadata, errors: CargoFieldError[])
     return key
 }
 
+/** A cross-field validator left until every field of its object is bound. */
+export interface PendingCrossField {
+    rule: CrossFieldValidatorRule
+    property: string | symbol
+    key: string
+}
+
 /**
  * Runs the field's validators. Failures are reported under the source key,
  * the same path missing-value and type-cast errors use.
+ * Cross-field validators go to `crossFields`: the field they read may not be bound yet.
  */
-export function validateField(meta: CargoFieldMetadata, property: string | symbol, key: string, targetObject: any, errors: CargoFieldError[]): void {
+export function validateField(
+    meta: CargoFieldMetadata,
+    property: string | symbol,
+    key: string,
+    targetObject: any,
+    errors: CargoFieldError[],
+    crossFields: PendingCrossField[],
+): void {
     for (const rule of meta.getValidators()) {
+        if (rule instanceof CrossFieldValidatorRule) {
+            crossFields.push({ rule, property, key })
+            continue
+        }
+        const error = rule.validate(targetObject[property], targetObject, key)
+        if (error) errors.push(error)
+    }
+}
+
+export function validateCrossFields(crossFields: PendingCrossField[], targetObject: any, errors: CargoFieldError[]): void {
+    for (const { rule, property, key } of crossFields) {
         const error = rule.validate(targetObject[property], targetObject, key)
         if (error) errors.push(error)
     }
@@ -69,17 +96,18 @@ export function validateCastField(
     targetObject: any,
     errors: CargoFieldError[],
     castStart: number,
+    crossFields: PendingCrossField[],
 ): void {
     let castPaths: (string | symbol)[] | undefined
     for (let i = castStart; i < errors.length; i++) {
         if (isCastError(errors[i])) (castPaths ??= []).push(errors[i].field)
     }
-    if (!castPaths) return validateField(meta, property, key, targetObject, errors)
+    if (!castPaths) return validateField(meta, property, key, targetObject, errors, crossFields)
     if (castPaths.includes(key)) return
 
     // The field's own value cast; drop validator errors (e.g. from @Each) on elements that failed to cast.
     const validatorStart = errors.length
-    validateField(meta, property, key, targetObject, errors)
+    validateField(meta, property, key, targetObject, errors, crossFields)
     let kept = validatorStart
     for (let i = validatorStart; i < errors.length; i++) {
         if (!castPaths.includes(errors[i].field)) errors[kept++] = errors[i]

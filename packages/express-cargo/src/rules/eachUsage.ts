@@ -1,4 +1,4 @@
-import { Each } from '../decorators'
+import { Each, With, Without } from '../decorators'
 import { isKnownNonArray } from './utils'
 import { FieldRuleFn } from './types'
 
@@ -22,6 +22,11 @@ const eachWrapsTypeHelper: FieldRuleFn = s => {
     return offenders.length === 0 ? null : `@Each cannot wrap type-helper decorator(s): ${offenders.map(t => `@${t.name}`).join(', ')}`
 }
 
+const eachWrapsCrossField: FieldRuleFn = s => {
+    const offenders = s.appliedEach.filter(t => t.name === With.name || t.name === Without.name)
+    return offenders.length === 0 ? null : `@Each cannot wrap cross-field decorator(s): ${offenders.map(t => `@${t.name}`).join(', ')}`
+}
+
 const eachOnNonArray: FieldRuleFn = s =>
     s.appliedSelf.some(d => d.name === Each.name) && isKnownNonArray(s.fieldType) ? `@Each can only be applied to array fields` : null
 
@@ -30,5 +35,6 @@ export const EACH_USAGE_RULES: readonly FieldRuleFn[] = [
     eachWrapsMissingHandler,
     eachWrapsTransform,
     eachWrapsTypeHelper,
+    eachWrapsCrossField,
     eachOnNonArray,
 ]

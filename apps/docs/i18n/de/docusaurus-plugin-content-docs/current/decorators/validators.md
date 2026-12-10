@@ -273,9 +273,11 @@ Validiert jedes einzelne Element innerhalb eines Arrays. Es kann andere Validier
 
 - `args`: Ein Validierungs-Decorator (z. B. @Min(5)) oder eine benutzerdefinierte Funktion (value: any) => boolean.
 
-`@Each` umschließt ausschließlich Validierungs-Decorators. Ein Source-, Typ-Helfer-, Missing-value- oder Transform-Decorator wird bei der Registrierung der Route abgelehnt – `@Each(Enum(UserRole))` scheitert beispielsweise mit `@Each cannot wrap type-helper decorator(s): @Enum`.
+`@Each` umschließt ausschließlich Validierungs-Decorators. Ein Source-, Typ-Helfer-, Missing-value-, Transform- oder feldübergreifender Decorator wird bei der Registrierung der Route abgelehnt – `@Each(Enum(UserRole))` scheitert beispielsweise mit `@Each cannot wrap type-helper decorator(s): @Enum`.
 
 ## Feldübergreifende Validatoren
+
+Feldübergreifende Validatoren laufen erst, wenn alle Felder des Objekts gebunden sind. Das referenzierte Feld kann daher an beliebiger Stelle der Klasse deklariert werden, auch als `@Virtual`-Feld. Ein leeres Array gilt als kein Wert.
 
 ### `@With(fieldName: string, message?: string)`
 

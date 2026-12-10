@@ -60,3 +60,8 @@ export class EachValidatorRule extends ValidatorRule {
         return null
     }
 }
+
+/**
+ * Represents a validation rule that compares the property with another field of the instance.
+ */
+export class CrossFieldValidatorRule extends ValidatorRule {}

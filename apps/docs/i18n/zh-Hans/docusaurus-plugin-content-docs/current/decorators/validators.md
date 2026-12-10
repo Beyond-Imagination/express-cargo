@@ -273,9 +273,11 @@ Duration 可以为负，所以只有 `@MaxDuration` 的字段会接受 `-PT1H`�
 
 - `args`：验证装饰器（例如 @Min(5)）或自定义函数 `(value: any) => boolean`。
 
-`@Each` 只能包裹验证装饰器。传入来源、类型助手、缺失值或转换装饰器都会在注册路由时被拒绝——例如 `@Each(Enum(UserRole))` 会以 `@Each cannot wrap type-helper decorator(s): @Enum` 失败。
+`@Each` 只能包裹验证装饰器。传入来源、类型助手、缺失值、转换或跨字段装饰器都会在注册路由时被拒绝——例如 `@Each(Enum(UserRole))` 会以 `@Each cannot wrap type-helper decorator(s): @Enum` 失败。
 
 ## 跨字段验证器
+
+跨字段验证器会在对象的所有字段绑定完成后执行，因此被引用的字段可以声明在类中的任意位置，包括 `@Virtual` 字段。空数组视为没有值。
 
 ### `@With(fieldName: string, message?: string)`
 

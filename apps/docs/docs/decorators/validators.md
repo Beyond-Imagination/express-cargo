@@ -273,9 +273,11 @@ Validates every individual element within an array. It can accept other validati
 
 - `args`: A validation decorator (e.g., @Min(5)) or a custom function (value: any) => boolean.
 
-`@Each` wraps validation decorators only. Passing a source, type-helper, missing-value, or transform decorator is rejected when the route is registered — `@Each(Enum(UserRole))`, for instance, fails with `@Each cannot wrap type-helper decorator(s): @Enum`.
+`@Each` wraps validation decorators only. Passing a source, type-helper, missing-value, transform, or cross-field decorator is rejected when the route is registered — `@Each(Enum(UserRole))`, for instance, fails with `@Each cannot wrap type-helper decorator(s): @Enum`.
 
 ## Cross-field Validators
+
+Cross-field validators run once every field of the object is bound, so the referenced field can be declared anywhere in the class, including a `@Virtual` field. An empty array counts as no value.
 
 ### `@With(fieldName: string, message?: string)`
 

@@ -7,7 +7,17 @@ import { validateAnalysis } from '../rules'
 import { isClass, isUserDefinedClass } from '../utils'
 import { analyzeCargoSchema } from '../analysis'
 import { adapterForType, INVALID_CAST } from '../dateLike'
-import { castError, getFieldKey, hasCastError, prefixErrors, validateCastField, validateField, handleMissing } from './fieldHelpers'
+import {
+    castError,
+    getFieldKey,
+    hasCastError,
+    prefixErrors,
+    validateCastField,
+    validateCrossFields,
+    validateField,
+    handleMissing,
+    PendingCrossField,
+} from './fieldHelpers'
 
 function transformSource(
     meta: CargoFieldMetadata,
@@ -269,14 +279,22 @@ export function bindObject(
 ): any {
     const targetObject = new objectClass()
 
-    bindRequest(metaClass, targetObject, sources, errors)
-    bindSource(metaClass, targetObject, sources, errors, analysis)
-    bindVirtual(metaClass, targetObject, errors)
+    const crossFields: PendingCrossField[] = []
+    bindRequest(metaClass, targetObject, sources, errors, crossFields)
+    bindSource(metaClass, targetObject, sources, errors, analysis, crossFields)
+    bindVirtual(metaClass, targetObject, errors, crossFields)
+    validateCrossFields(crossFields, targetObject, errors)
 
     return targetObject
 }
 
-function bindRequest(metaClass: CargoClassMetadata, targetObject: any, sources: BindSources, errors: CargoFieldError[]): void {
+function bindRequest(
+    metaClass: CargoClassMetadata,
+    targetObject: any,
+    sources: BindSources,
+    errors: CargoFieldError[],
+    crossFields: PendingCrossField[],
+): void {
     for (const { property, meta } of metaClass.getRequestFieldEntries()) {
         const key = getFieldKey(meta, errors)
         if (!key) continue
@@ -297,7 +315,7 @@ function bindRequest(metaClass: CargoClassMetadata, targetObject: any, sources: 
             }
 
             targetObject[property] = value
-            validateField(meta, property, key, targetObject, errors)
+            validateField(meta, property, key, targetObject, errors, crossFields)
         } catch (error) {
             errors.push(
                 new CargoTransformFieldError(
@@ -315,6 +333,7 @@ function bindSource(
     sources: BindSources,
     errors: CargoFieldError[],
     analysis: AnalysisResult,
+    crossFields: PendingCrossField[],
 ): void {
     for (const { property, meta } of metaClass.getFieldEntries()) {
         if (meta.getRequestTransformer()) continue
@@ -326,7 +345,7 @@ function bindSource(
 
         // Uploaded files share one map; `@UploadedFile` takes the first entry, `@UploadedFiles` takes them all.
         if (currentSource === 'file' || currentSource === 'files') {
-            bindFile(meta, property, key, sources.file?.[key], currentSource === 'files', targetObject, errors)
+            bindFile(meta, property, key, sources.file?.[key], currentSource === 'files', targetObject, errors, crossFields)
             continue
         }
 
@@ -345,9 +364,9 @@ function bindSource(
         const castStart = errors.length
         transformSource(meta, property, key, value, targetObject, errors, sources, currentSource, analysis)
         if (errors.length === castStart) {
-            validateField(meta, property, key, targetObject, errors)
+            validateField(meta, property, key, targetObject, errors, crossFields)
         } else {
-            validateCastField(meta, property, key, targetObject, errors, castStart)
+            validateCastField(meta, property, key, targetObject, errors, castStart, crossFields)
         }
     }
 }
@@ -361,6 +380,7 @@ function bindFile(
     multiple: boolean,
     targetObject: any,
     errors: CargoFieldError[],
+    crossFields: PendingCrossField[],
 ): void {
     const value = files && files.length > 0 ? (multiple ? files : files[0]) : undefined
 
@@ -369,10 +389,10 @@ function bindFile(
     }
 
     targetObject[property] = value
-    validateField(meta, property, key, targetObject, errors)
+    validateField(meta, property, key, targetObject, errors, crossFields)
 }
 
-function bindVirtual(metaClass: CargoClassMetadata, targetObject: any, errors: CargoFieldError[]): void {
+function bindVirtual(metaClass: CargoClassMetadata, targetObject: any, errors: CargoFieldError[], crossFields: PendingCrossField[]): void {
     for (const { property, meta } of metaClass.getVirtualFieldEntries()) {
         const key = getFieldKey(meta, errors)
         if (!key) continue
@@ -393,7 +413,7 @@ function bindVirtual(metaClass: CargoClassMetadata, targetObject: any, errors: C
             }
 
             targetObject[property] = value
-            validateField(meta, property, key, targetObject, errors)
+            validateField(meta, property, key, targetObject, errors, crossFields)
         } catch (error) {
             errors.push(
                 new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`),
