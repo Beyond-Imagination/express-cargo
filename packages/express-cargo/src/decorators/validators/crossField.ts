@@ -1,5 +1,5 @@
 import { CargoErrorMessage } from '../../types'
-import { CrossFieldValidatorRule } from '../../validatorRule'
+import { ValidatorRule } from '../../validatorRule'
 import { addValidator } from './addValidator'
 
 // An empty array counts as no value, like an empty string.
@@ -18,7 +18,7 @@ export function With(fieldName: string, message?: CargoErrorMessage): PropertyDe
         addValidator(
             target,
             propertyKey,
-            new CrossFieldValidatorRule(
+            new ValidatorRule(
                 propertyKey,
                 'with',
                 (value: unknown, instance?: Record<string | symbol, any>) => !(hasValue(value) && !hasValue(instance?.[fieldName])),
@@ -40,7 +40,7 @@ export function Without(fieldName: string, message?: CargoErrorMessage): Propert
         addValidator(
             target,
             propertyKey,
-            new CrossFieldValidatorRule(
+            new ValidatorRule(
                 propertyKey,
                 'without',
                 (value: unknown, instance?: Record<string | symbol, any>) => !(hasValue(value) && hasValue(instance?.[fieldName])),

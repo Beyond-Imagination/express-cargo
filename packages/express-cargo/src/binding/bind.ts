@@ -19,6 +19,17 @@ import {
     PendingCrossField,
 } from './fieldHelpers'
 
+function requestFieldError(key: string, error: unknown): CargoFieldError {
+    return new CargoTransformFieldError(
+        key,
+        `Error while computing request transform field: ${error instanceof Error ? error.message : String(error)}`,
+    )
+}
+
+function virtualFieldError(key: string, error: unknown): CargoFieldError {
+    return new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`)
+}
+
 function transformSource(
     meta: CargoFieldMetadata,
     property: string | symbol,
@@ -315,14 +326,9 @@ function bindRequest(
             }
 
             targetObject[property] = value
-            validateField(meta, property, key, targetObject, errors, crossFields)
+            validateField(meta, property, key, targetObject, errors, crossFields, requestFieldError)
         } catch (error) {
-            errors.push(
-                new CargoTransformFieldError(
-                    key,
-                    `Error while computing request transform field: ${error instanceof Error ? error.message : String(error)}`,
-                ),
-            )
+            errors.push(requestFieldError(key, error))
         }
     }
 }
@@ -413,11 +419,9 @@ function bindVirtual(metaClass: CargoClassMetadata, targetObject: any, errors: C
             }
 
             targetObject[property] = value
-            validateField(meta, property, key, targetObject, errors, crossFields)
+            validateField(meta, property, key, targetObject, errors, crossFields, virtualFieldError)
         } catch (error) {
-            errors.push(
-                new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`),
-            )
+            errors.push(virtualFieldError(key, error))
         }
     }
 }

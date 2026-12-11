@@ -213,4 +213,60 @@ describe('cross-field validator binding', () => {
         expect(bind(WithBoth, { body: { a: 'x', b: 'y' } })).toBeUndefined()
         expect(messagesOf(bind(WithBoth, { body: { a: 'x', c: 'z' } })).sort()).toEqual(['a cannot exist with c', 'a requires b'])
     })
+
+    describe('a message function that throws', () => {
+        const throwing = (): string => {
+            throw new Error('boom')
+        }
+
+        it('is collected with the other errors on a virtual field', () => {
+            class WithVirtualMessage {
+                @Body() b!: string
+                @Virtual(() => 'v') @With('b', throwing) label!: string
+            }
+
+            const error = bind(WithVirtualMessage, { body: {} })
+            expect(error).toBeInstanceOf(CargoValidationError)
+            expect(messagesOf(error)).toEqual(['b is required', 'Error while computing virtual field: boom'])
+        })
+
+        it('is collected with the other errors on a request field', () => {
+            class WithRequestMessage {
+                @Request(req => req.headers['x-token']) @With('b', throwing) token!: string
+                @Body() b!: string
+            }
+
+            const error = bind(WithRequestMessage, { headers: { 'x-token': 't' }, body: {} })
+            expect(error).toBeInstanceOf(CargoValidationError)
+            expect(messagesOf(error)).toEqual(['b is required', 'Error while computing request transform field: boom'])
+        })
+
+        it('propagates from a source field', () => {
+            class WithSourceMessage {
+                @Body() @With('b', throwing) a!: string
+                @Body() @Optional() b?: string
+            }
+
+            const error = bind(WithSourceMessage, { body: { a: 'x' } }) as unknown
+            expect(error).not.toBeInstanceOf(CargoValidationError)
+            expect((error as Error).message).toBe('boom')
+        })
+    })
+
+    it('defers rules from another copy of express-cargo', () => {
+        let OtherBody!: typeof Body
+        let OtherOptional!: typeof Optional
+        let OtherWith!: typeof With
+        jest.isolateModules(() => {
+            ;({ Body: OtherBody, Optional: OtherOptional, With: OtherWith } = require('../../src'))
+        })
+        expect(OtherWith).not.toBe(With)
+
+        class FromOtherCopy {
+            @OtherBody() @OtherOptional() @OtherWith('b') a?: string
+            @OtherBody() @OtherOptional() b?: string
+        }
+
+        expect(bind(FromOtherCopy, { body: { a: 'x', b: 'y' } })).toBeUndefined()
+    })
 })
