@@ -273,9 +273,11 @@ Valide chaque élément individuel dans un tableau. Il peut accepter d'autres d�
 
 - `args` : Un décorateur de validation (par exemple, @Min(5)) ou une fonction personnalisée (value: any) => boolean.
 
-`@Each` n'encapsule que des décorateurs de validation. Passer un décorateur de source, d'aide au typage, de valeur manquante ou de transformation est rejeté lors de l'enregistrement de la route : `@Each(Enum(UserRole))`, par exemple, échoue avec `@Each cannot wrap type-helper decorator(s): @Enum`.
+`@Each` n'encapsule que des décorateurs de validation. Passer un décorateur de source, d'aide au typage, de valeur manquante, de transformation ou inter-champs est rejeté lors de l'enregistrement de la route : `@Each(Enum(UserRole))`, par exemple, échoue avec `@Each cannot wrap type-helper decorator(s): @Enum`.
 
 ## Validateurs inter-champs
+
+Les validateurs inter-champs s'exécutent une fois tous les champs de l'objet liés : le champ référencé peut donc être déclaré n'importe où dans la classe, y compris un champ `@Virtual`. Un tableau vide compte comme une absence de valeur.
 
 ### `@With(fieldName: string, message?: string)`
 

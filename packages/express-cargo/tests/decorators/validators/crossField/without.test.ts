@@ -82,4 +82,22 @@ describe('@Without decorator', () => {
 
         expect(result).toBeNull()
     })
+
+    it('Case 6: Should pass when fieldA is an empty array', () => {
+        const meta = classMeta.getFieldMetadata(TARGET_FIELD)
+        const WithoutRule = meta.getValidators()?.find(v => v.type === 'without')
+        const instance = { [TARGET_FIELD]: [], [RELATED_FIELD]: 'ValueB' }
+        const result = WithoutRule?.validate(instance[TARGET_FIELD], instance)
+
+        expect(result).toBeNull()
+    })
+
+    it('Case 7: Should pass when fieldB is an empty array', () => {
+        const meta = classMeta.getFieldMetadata(TARGET_FIELD)
+        const WithoutRule = meta.getValidators()?.find(v => v.type === 'without')
+        const instance = { [TARGET_FIELD]: 'ValueA', [RELATED_FIELD]: [] }
+        const result = WithoutRule?.validate(instance[TARGET_FIELD], instance)
+
+        expect(result).toBeNull()
+    })
 })

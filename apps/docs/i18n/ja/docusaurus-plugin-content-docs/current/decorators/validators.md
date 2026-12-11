@@ -273,9 +273,11 @@ Duration は負の値になることがあるため、`@MaxDuration` のみの�
 
 - `args`: バリデーションデコレータ（例: @Min(5)）またはカスタム関数 (value: any) => boolean。
 
-`@Each` が包めるのはバリデーションデコレータだけです。ソース・型ヘルパー・値なし処理・変換のデコレータを渡すとルート登録時に拒否されます。たとえば `@Each(Enum(UserRole))` は `@Each cannot wrap type-helper decorator(s): @Enum` で失敗します。
+`@Each` が包めるのはバリデーションデコレータだけです。ソース・型ヘルパー・値なし処理・変換・フィールド間のデコレータを渡すとルート登録時に拒否されます。たとえば `@Each(Enum(UserRole))` は `@Each cannot wrap type-helper decorator(s): @Enum` で失敗します。
 
 ## フィールド間バリデータ
+
+フィールド間バリデータはオブジェクトの全フィールドをバインドした後に実行されるため、参照先のフィールドはクラス内のどこに宣言してもかまいません（`@Virtual` フィールドを含む）。空の配列は値なしとして扱われます。
 
 ### `@With(fieldName: string, message?: string)`
 

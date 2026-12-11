@@ -273,9 +273,11 @@ Valida cada elemento individual dentro de un array. Puede aceptar otros decorado
 
 - `args`: Un decorador de validación (por ejemplo, `@Min(5)`) o una función personalizada `(value: any) => boolean`.
 
-`@Each` solo envuelve decoradores de validación. Pasar un decorador de origen, de ayuda de tipo, de valor faltante o de transformación se rechaza al registrar la ruta: `@Each(Enum(UserRole))`, por ejemplo, falla con `@Each cannot wrap type-helper decorator(s): @Enum`.
+`@Each` solo envuelve decoradores de validación. Pasar un decorador de origen, de ayuda de tipo, de valor faltante, de transformación o entre campos se rechaza al registrar la ruta: `@Each(Enum(UserRole))`, por ejemplo, falla con `@Each cannot wrap type-helper decorator(s): @Enum`.
 
 ## Validadores entre campos
+
+Los validadores entre campos se ejecutan una vez vinculados todos los campos del objeto, así que el campo referenciado puede declararse en cualquier parte de la clase, incluido un campo `@Virtual`. Un array vacío cuenta como sin valor.
 
 ### `@With(fieldName: string, message?: string)`
 
