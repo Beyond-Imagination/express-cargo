@@ -13,7 +13,8 @@
         }
     },
     "files": [
-        "dist"
+        "dist",
+        "AI_GUIDE.md"
     ],
     "scripts": {
         "build": "npm run clean && npm run build:types && npm run build:cjs && npm run build:esm",

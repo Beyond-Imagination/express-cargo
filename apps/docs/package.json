@@ -4,15 +4,16 @@
     "private": true,
     "scripts": {
         "docusaurus": "docusaurus",
-        "start": "docusaurus start",
-        "build": "docusaurus build",
+        "start": "npm run sync:llms && docusaurus start",
+        "build": "npm run sync:llms && docusaurus build",
         "swizzle": "docusaurus swizzle",
         "deploy": "docusaurus deploy",
         "clear": "docusaurus clear",
         "serve": "docusaurus serve",
         "write-translations": "docusaurus write-translations",
         "write-heading-ids": "docusaurus write-heading-ids",
-        "typecheck": "tsc"
+        "typecheck": "tsc",
+        "sync:llms": "node -e \"require('fs').copyFileSync('../../packages/express-cargo/AI_GUIDE.md', 'static/llms-full.txt')\""
     },
     "dependencies": {
         "@docusaurus/core": "3.8.1",

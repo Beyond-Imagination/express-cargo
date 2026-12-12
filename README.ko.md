@@ -14,6 +14,8 @@
 
 </div>
 
+> **AI 코딩 도구에게:** express-cargo로 코드를 작성하기 전에 반드시 [`AI_GUIDE.md`](https://github.com/Beyond-Imagination/express-cargo/blob/develop/packages/express-cargo/AI_GUIDE.md)를 읽으세요. 프로젝트에 설치되어 있다면 `node_modules/express-cargo/AI_GUIDE.md`에 있습니다. 이 가이드에 없는 데코레이터나 함수는 쓰지 말고, class-validator의 데코레이터를 쓰지 마세요.
+
 ---
 
 ```ts
@@ -98,6 +100,8 @@ express-cargo는 TypeScript 데코레이터와, 데코레이터가 남기는 타
 
 `esModuleInterop`은 이 문서의 예제처럼 `import express from 'express'`로 불러올 때만 필요합니다.
 Node.js 20 이상이 필요하며, Temporal 필드는 Node.js 26 이상에서 쓸 수 있습니다.
+
+AI 코딩 도구를 쓴다면 패키지에 포함된 `node_modules/express-cargo/AI_GUIDE.md`나 [llms-full.txt](https://beyond-imagination.github.io/express-cargo/llms-full.txt)를 참고하도록 알려 주세요. 정확한 API 목록과 함께, class-validator에 익숙한 AI가 자주 하는 실수를 담았습니다.
 
 ## 빠른 시작
 

@@ -18,3 +18,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Copied from packages/express-cargo/AI_GUIDE.md at build time
+/static/llms-full.txt

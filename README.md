@@ -14,6 +14,8 @@ Declare one class, and your handler receives a typed, cast and validated object.
 
 </div>
 
+> **For AI coding assistants:** before writing code with express-cargo, read [`AI_GUIDE.md`](https://github.com/Beyond-Imagination/express-cargo/blob/develop/packages/express-cargo/AI_GUIDE.md) (`node_modules/express-cargo/AI_GUIDE.md` once installed). Use only the decorators and functions it lists, and do not use class-validator decorators.
+
 ---
 
 ```ts
@@ -98,6 +100,8 @@ express-cargo relies on TypeScript decorators and the type metadata they emit. E
 
 `esModuleInterop` is needed only for the `import express from 'express'` style used in these examples.
 express-cargo requires Node.js 20 or later, and Temporal fields need Node.js 26 or later.
+
+Using an AI coding assistant? Point it at `node_modules/express-cargo/AI_GUIDE.md` (shipped with the package) or [llms-full.txt](https://beyond-imagination.github.io/express-cargo/llms-full.txt). It lists the exact API and the class-validator habits to avoid.
 
 ## Quick Start
 
