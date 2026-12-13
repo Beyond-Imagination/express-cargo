@@ -91,7 +91,19 @@ export function validateCastField(
 function defaultValue(meta: CargoFieldMetadata): unknown {
     const result = castDateDefault(meta.getBoundType(), meta.getArrayElementType(), meta.getDefault())
     if ('error' in result) throw new Error(result.error)
-    return result.value
+    return copyDefault(result.value)
+}
+
+// Arrays and plain objects are copied so a handler that mutates the bound default cannot change the next request's.
+// Other objects (class instances, dates) are kept as they are.
+function copyDefault(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(copyDefault)
+    if (value === null || typeof value !== 'object') return value
+    const proto = Object.getPrototypeOf(value)
+    if (proto !== Object.prototype && proto !== null) return value
+    const copy: Record<string, unknown> = Object.create(proto)
+    for (const key of Object.keys(value)) copy[key] = copyDefault((value as Record<string, unknown>)[key])
+    return copy
 }
 
 export function handleMissing(
