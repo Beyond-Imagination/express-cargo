@@ -5,14 +5,16 @@ import { CargoClassMetadata } from '../metadata'
  * Factory function to create property decorators for request data sourcing.
  * @param name - The decorator name as authored, reported in schema violation messages.
  * @param source - The internal source key used at binding time.
+ * @param normalizeKey - Maps a string key to the form the request source stores it in.
  * @internal
  */
-function createSourceDecorator(name: string, source: Source) {
+function createSourceDecorator(name: string, source: Source, normalizeKey?: (key: string) => string) {
     return (key?: string): PropertyDecorator => {
         return (target: any, propertyKey: string | symbol) => {
             const classMeta = new CargoClassMetadata(target)
             const fieldMeta = classMeta.getFieldMetadata(propertyKey)
-            fieldMeta.setKey(key ?? propertyKey)
+            const sourceKey = key ?? propertyKey
+            fieldMeta.setKey(normalizeKey && typeof sourceKey === 'string' ? normalizeKey(sourceKey) : sourceKey)
             fieldMeta.setSource(source)
             fieldMeta.pushAppliedDecorator({ name, category: 'source', args: [key] })
             classMeta.setFieldMetadata(propertyKey, fieldMeta)
@@ -73,16 +75,18 @@ export const Uri = Params
 
 /**
  * Extracts a value from the request headers.
+ * Header names are case-insensitive: the key is lowercased to match `req.headers`,
+ * so error `field`s report the lowercase name.
  * @param key - Optional header name. Defaults to the property name.
  * @example
  * ```ts
  * class HeaderExample {
- *      @Header('authorization')
+ *      @Header('Authorization')
  *      token: string;
  * }
  * ```
  */
-export const Header = createSourceDecorator('Header', 'header')
+export const Header = createSourceDecorator('Header', 'header', key => key.toLowerCase())
 
 /**
  * Extracts a value from the session object.
