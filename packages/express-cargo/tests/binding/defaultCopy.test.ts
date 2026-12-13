@@ -30,6 +30,23 @@ describe('@Default with array and object values', () => {
         expect(bind(FilterDto).filter).toEqual({ sort: { by: 'createdAt' }, ids: [1] })
     })
 
+    it('copies a default that refers to itself', () => {
+        type Node = { self?: Node; list: unknown[] }
+        const node: Node = { list: [] }
+        node.self = node
+        node.list.push(node.list)
+        class GraphDto {
+            @Body() @Default(node) graph!: Node
+        }
+        const first = bind(GraphDto).graph
+        const second = bind(GraphDto).graph
+
+        expect(first.self).toBe(first)
+        expect(first.list[0]).toBe(first.list)
+        expect(second).not.toBe(first)
+        expect(second).not.toBe(node)
+    })
+
     it('keeps class instances inside a default as they are', () => {
         class Point {
             constructor(public x: number) {}
