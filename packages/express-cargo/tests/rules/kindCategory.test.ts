@@ -48,7 +48,11 @@ describe('schema validation — kind category rules', () => {
             foo!: string
         }
 
-        expectViolation(() => validateCargoSchema(MissingKindDto), 'foo', 'field must be decorated')
+        expectViolation(
+            () => validateCargoSchema(MissingKindDto),
+            'foo',
+            'field must be decorated with one of @Body/@Query/@Params/@Header/@Session/@UploadedFile/@UploadedFiles/@Request/@Virtual',
+        )
     })
 
     it('nested: also validates fields of a class referenced via @Type', () => {

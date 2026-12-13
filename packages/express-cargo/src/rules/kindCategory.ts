@@ -11,7 +11,7 @@ const requestWithVirtual: FieldRuleFn = s => (s.hasRequest && s.hasVirtual ? `@R
 
 const missingKindDecorator: FieldRuleFn = s =>
     !s.hasSource && !s.hasRequest && !s.hasVirtual
-        ? `field must be decorated with one of @Body/@Query/@Params/@Header/@Session/@Request/@Virtual`
+        ? `field must be decorated with one of @Body/@Query/@Params/@Header/@Session/@UploadedFile/@UploadedFiles/@Request/@Virtual`
         : null
 
 /** Kind-category conflict rules (`Source` / `Request` / `Virtual`). */
