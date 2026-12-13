@@ -1,9 +1,20 @@
-import { bindingCargo, Body, Request, Virtual, Transform, CargoFieldError, CargoTransformFieldError, CargoValidationError } from '../../src'
+import {
+    bindingCargo,
+    Body,
+    MinLength,
+    Query,
+    Request,
+    Virtual,
+    Transform,
+    CargoFieldError,
+    CargoTransformFieldError,
+    CargoValidationError,
+} from '../../src'
 import { makeMockReq, makeMockRes, makeNext } from './testUtils'
 
 /** Runs the middleware and returns the error handed to next(). */
-function bindAndCatch(cargoClass: any) {
-    const req = makeMockReq({ body: { name: 'alice' }, headers: {} })
+function bindAndCatch(cargoClass: any, body: unknown = { name: 'alice' }, query: unknown = {}) {
+    const req = makeMockReq({ body, query, headers: {} })
     const res = makeMockRes()
     const next = makeNext()
 
@@ -103,7 +114,7 @@ describe('transform field error binding', () => {
         ])
     })
 
-    it('does not wrap a throwing @Transform transformer', () => {
+    it('wraps a throwing @Transform transformer in CargoTransformFieldError', () => {
         class ThrowingTransformDTO {
             @Body('name')
             @Transform(() => {
@@ -114,8 +125,27 @@ describe('transform field error binding', () => {
 
         const error = bindAndCatch(ThrowingTransformDTO)
 
-        // transformSource() runs outside the try/catch, so the raw error reaches next() untouched.
-        expect(error).not.toBeInstanceOf(CargoValidationError)
-        expect(error).toEqual(new Error('trim failed'))
+        expect(error).toBeInstanceOf(CargoValidationError)
+        const fieldError = error.errors[0]
+        expect(fieldError).toBeInstanceOf(CargoTransformFieldError)
+        expect(fieldError.field).toBe('name')
+        expect(fieldError.message).toBe('Error while transforming field: trim failed')
+    })
+
+    it('reports a @Transform that throws on an array without running the field validators', () => {
+        class ArrayTransformDTO {
+            @Body() @MinLength(3) @Transform((value: string) => value.trim()) author!: string
+            @Query() @Transform((value: string) => value.trim()) keyword!: string
+            @Body() title!: string
+        }
+
+        const error = bindAndCatch(ArrayTransformDTO, { author: ['x'] }, { keyword: ['a', 'b'] })
+
+        expect(error).toBeInstanceOf(CargoValidationError)
+        expect(error.errors.map((e: CargoFieldError) => ({ field: e.field, message: e.message }))).toEqual([
+            { field: 'author', message: 'Error while transforming field: value.trim is not a function' },
+            { field: 'keyword', message: 'Error while transforming field: value.trim is not a function' },
+            { field: 'title', message: 'title is required' },
+        ])
     })
 })

@@ -10,11 +10,15 @@ function isCastError(error: CargoFieldError): boolean {
     return (error as any)[CAST_ERROR] === true
 }
 
-/** Creates a type-cast error; {@link validateCastField} keeps validators from repeating it. */
-export function castError(errorKey: string, message: string): CargoFieldError {
-    const error = new CargoFieldError(errorKey, message)
+/** Marks an error as failing the field's value like a type-cast error, so its validators do not run on it. */
+export function markCastError<T extends CargoFieldError>(error: T): T {
     Object.defineProperty(error, CAST_ERROR, { value: true })
     return error
+}
+
+/** Creates a type-cast error; {@link validateCastField} keeps validators from repeating it. */
+export function castError(errorKey: string, message: string): CargoFieldError {
+    return markCastError(new CargoFieldError(errorKey, message))
 }
 
 /** True when an error added from `start` onwards is a type-cast error. */

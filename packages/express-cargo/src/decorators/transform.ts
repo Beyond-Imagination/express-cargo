@@ -4,7 +4,9 @@ import { TypedPropertyDecorator } from '../types'
 
 /**
  * Transforms the property value using a custom function.
- * @param transformer - A function that takes the raw value and returns the transformed value.
+ * @param transformer - A function that receives the value cast to the field's type and returns the transformed value.
+ * A primitive or date field given several values, such as a repeated query key, receives them as an array instead,
+ * and the result is then cast to the field's type. An error thrown by the function is reported as the field's error.
  * @example
  * ```ts
  *  @Transform((val: string) => val.trim())

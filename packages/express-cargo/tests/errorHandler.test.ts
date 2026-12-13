@@ -1,4 +1,4 @@
-import { bindingCargo, Body, Min, Transform, CargoValidationError, CargoErrorHandler, setCargoErrorHandler, getCargoErrorHandler } from '../src'
+import { bindingCargo, Body, Min, CargoValidationError, CargoErrorHandler, setCargoErrorHandler, getCargoErrorHandler } from '../src'
 import { makeMockReq, makeMockRes, makeNext } from './binding/testUtils'
 
 class ScoreDTO {
@@ -95,12 +95,12 @@ describe('cargo error handler', () => {
     })
 
     it('does not invoke the handler for errors other than CargoValidationError', () => {
-        class ThrowingTransformDTO {
-            @Body('name')
-            @Transform(() => {
-                throw new Error('transform blew up')
-            })
-            name!: string
+        class ThrowingConstructorDTO {
+            @Body('name') name!: string
+
+            constructor() {
+                throw new Error('constructor blew up')
+            }
         }
 
         const handler = jest.fn()
@@ -110,9 +110,9 @@ describe('cargo error handler', () => {
         const res = makeMockRes()
         const next = makeNext()
 
-        bindingCargo(ThrowingTransformDTO)(req, res, next)
+        bindingCargo(ThrowingConstructorDTO)(req, res, next)
 
         expect(handler).not.toHaveBeenCalled()
-        expect(next.mock.calls[0][0]).toEqual(new Error('transform blew up'))
+        expect(next.mock.calls[0][0]).toEqual(new Error('constructor blew up'))
     })
 })

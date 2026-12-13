@@ -368,3 +368,64 @@ describe('primitive casting of arrays', () => {
         expect(dto.code).toBe('XY')
     })
 })
+
+describe('casting the result of @Transform on an array', () => {
+    const first = (value: unknown) => (Array.isArray(value) ? value[0] : value)
+
+    class PickDTO {
+        @Query() @Optional() @Min(1) @Transform(first) page?: number
+        @Query() @Optional() @Transform(first) since?: Date
+        @Query() @Optional() @Transform((value: unknown) => (Array.isArray(value) ? value.join(',') : value)) tags?: string
+        @Query() @Optional() @Transform((value: unknown) => value) kept?: number
+        @Query() @Optional() @Transform((value: unknown) => String(value)) label?: number
+    }
+
+    const bindPick = (query: unknown) => {
+        const req = makeMockReq({ query })
+        const next = makeNext()
+        bindingCargo(PickDTO)(req, makeMockRes(), next)
+        return { req, next }
+    }
+    const errorsOf = (next: ReturnType<typeof makeNext>) =>
+        (next.mock.calls[0][0] as CargoValidationError).errors.map(e => ({ field: String(e.field), message: e.message }))
+
+    it('casts a value picked from a repeated query key to the field type', () => {
+        const { req, next } = bindPick({ page: ['3', '4'], since: ['2026-01-01', '2026-02-01'] })
+        expect(next).toHaveBeenCalledWith()
+        const dto = getCargo<PickDTO>(req)
+        expect(dto.page).toBe(3)
+        expect(dto.since).toEqual(new Date('2026-01-01'))
+    })
+
+    it('reports the cast error, not the validators, when the picked value does not cast', () => {
+        const { next } = bindPick({ page: ['abc', '4'], since: ['soon'] })
+        expect(errorsOf(next)).toEqual([
+            { field: 'page', message: 'page must be a valid number' },
+            { field: 'since', message: 'since must be a valid date' },
+        ])
+    })
+
+    it('runs the validators on the cast value', () => {
+        const { next } = bindPick({ page: ['0', '4'] })
+        expect(errorsOf(next)).toEqual([{ field: 'page', message: 'page must be >= 1' }])
+    })
+
+    it('keeps a joined string', () => {
+        const { req, next } = bindPick({ tags: ['a', 'b'] })
+        expect(next).toHaveBeenCalledWith()
+        expect(getCargo<PickDTO>(req)!.tags).toBe('a,b')
+    })
+
+    it('rejects an array left by the transformer of a primitive field', () => {
+        const { next } = bindPick({ kept: ['1', '2'] })
+        expect(errorsOf(next)).toEqual([{ field: 'kept', message: 'kept must be a valid number' }])
+    })
+
+    it('does not cast the result again for a single value, which was cast before the transform', () => {
+        const { req, next } = bindPick({ page: '5', label: '7' })
+        expect(next).toHaveBeenCalledWith()
+        const dto = getCargo<PickDTO>(req)
+        expect(dto.page).toBe(5)
+        expect(dto.label).toBe('7')
+    })
+})
