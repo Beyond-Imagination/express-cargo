@@ -279,9 +279,11 @@ Duration은 음수일 수 있어서 `@MaxDuration`만 붙인 필드는 `-PT1H`�
 
 - `args`: `@Min(5)`와 같은 검증 데코레이터 또는 `(value: any) => boolean` 형식의 커스텀 검증 함수를 가변 인자로 전달합니다.
 
-`@Each`는 검증 데코레이터만 감쌀 수 있습니다. 소스·타입 헬퍼·값 누락 처리·변환 데코레이터를 넘기면 라우트 등록 시점에 거부됩니다. 예를 들어 `@Each(Enum(UserRole))`은 `@Each cannot wrap type-helper decorator(s): @Enum`으로 실패합니다.
+`@Each`는 검증 데코레이터만 감쌀 수 있습니다. 소스·타입 헬퍼·값 누락 처리·변환·필드 간 데코레이터를 넘기면 라우트 등록 시점에 거부됩니다. 예를 들어 `@Each(Enum(UserRole))`은 `@Each cannot wrap type-helper decorator(s): @Enum`으로 실패합니다.
 
 ## 필드 간 검증자
+
+필드 간 검증자는 객체의 모든 필드를 바인딩한 뒤에 실행되므로, 참조하는 필드는 클래스 안 어디에 선언해도 됩니다(`@Virtual` 필드 포함). 빈 배열은 값이 없는 것으로 봅니다.
 
 ### `@With(fieldName: string, message?: string)`
 
