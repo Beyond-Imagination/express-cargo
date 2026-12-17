@@ -24,11 +24,12 @@ function requestFieldError(key: string, error: unknown): CargoFieldError {
     return new CargoTransformFieldError(
         key,
         `Error while computing request transform field: ${error instanceof Error ? error.message : String(error)}`,
+        error,
     )
 }
 
 function virtualFieldError(key: string, error: unknown): CargoFieldError {
-    return new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`)
+    return new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`, error)
 }
 
 function transformSource(
@@ -57,7 +58,7 @@ function transformSource(
             transformed = transformer(targetObject[property])
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
-            errors.push(markCastError(new CargoTransformFieldError(key, `Error while transforming field: ${message}`)))
+            errors.push(markCastError(new CargoTransformFieldError(key, `Error while transforming field: ${message}`, error)))
             return
         }
 

@@ -132,6 +132,30 @@ describe('transform field error binding', () => {
         expect(fieldError.message).toBe('Error while transforming field: trim failed')
     })
 
+    it('keeps the thrown error as a cause that is not serialized', () => {
+        const thrown = Object.assign(new Error('no token'), { status: 401 })
+        const fail = () => {
+            throw thrown
+        }
+        class FailingDTO {
+            @Request(fail) request!: string
+            @Body('name') @Transform(fail) name!: string
+            @Virtual(fail) virtual!: string
+        }
+
+        const { errors } = bindAndCatch(FailingDTO)
+
+        expect(errors.map((e: CargoTransformFieldError) => [e.field, e.cause])).toEqual([
+            ['request', thrown],
+            ['name', thrown],
+            ['virtual', thrown],
+        ])
+        for (const error of errors) {
+            expect(error.cause).toBe(thrown)
+            expect(Object.keys(JSON.parse(JSON.stringify(error))).sort()).toEqual(['field', 'message', 'name'])
+        }
+    })
+
     it('reports a @Transform that throws on an array without running the field validators', () => {
         class ArrayTransformDTO {
             @Body() @MinLength(3) @Transform((value: string) => value.trim()) author!: string

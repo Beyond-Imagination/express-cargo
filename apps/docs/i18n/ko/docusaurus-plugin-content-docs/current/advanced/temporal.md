@@ -160,5 +160,5 @@ slot!: Temporal.PlainTime
 - **query 문자열의 `+`**는 공백이 됩니다. offset은 `%2B09:00`으로 보내세요.
 - **서머타임**: `ZonedDateTime`에서 존재하지 않거나 두 번 나오는 현지 시각은 Temporal의 `disambiguation: 'compatible'` 방식으로 오류 없이 정해집니다.
 - **윤초**: `23:59:60`은 `23:59:59`로 읽습니다.
-- **`@Transform`**: `@Transform`이 붙은 필드는 transform이 반환한 값을 받습니다. 반복된 query 키에서 transform이 원소 하나를 고르면, 그 원소는 변환되지 않습니다.
+- **`@Transform`**: `@Transform`이 붙은 필드는 transform이 반환한 값을 받습니다. 반복된 query 키에서 transform이 원소 하나를 고르면, 그 원소는 필드 타입으로 변환됩니다.
 - **세션 값**도 다른 출처와 같은 방식으로 변환합니다. 문자열은 바인딩되지만 JSON 세션 저장소에서 다시 읽은 객체는 실패합니다.

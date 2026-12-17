@@ -40,8 +40,12 @@ export class CargoValidationError extends Error {
 }
 
 export class CargoTransformFieldError extends CargoFieldError {
-    constructor(field: string | symbol, message: string) {
+    /** What the transformer threw. Non-enumerable like `Error.cause`, so `res.json(err.errors)` does not expose it. */
+    declare readonly cause?: unknown
+
+    constructor(field: string | symbol, message: string, cause?: unknown) {
         super(field, message)
         this.name = 'CargoTransformFieldError'
+        if (cause !== undefined) Object.defineProperty(this, 'cause', { value: cause })
     }
 }
