@@ -30,6 +30,21 @@ describe('@Default with array and object values', () => {
         expect(bind(FilterDto).filter).toEqual({ sort: { by: 'createdAt' }, ids: [1] })
     })
 
+    it('copies dates and symbol keys inside an object default', () => {
+        const tag = Symbol('tag')
+        class RangeDto {
+            @Body() @Default({ from: new Date(0), [tag]: ['a'] }) range!: { from: Date; [tag]: string[] }
+        }
+        const first = bind(RangeDto).range
+        expect(first[tag]).toEqual(['a'])
+        first.from.setFullYear(2000)
+        first[tag].push('leaked')
+
+        const second = bind(RangeDto).range
+        expect(second.from).toEqual(new Date(0))
+        expect(second[tag]).toEqual(['a'])
+    })
+
     it('copies a default that refers to itself', () => {
         type Node = { self?: Node; list: unknown[] }
         const node: Node = { list: [] }

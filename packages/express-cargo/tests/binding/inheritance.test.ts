@@ -1,4 +1,4 @@
-import { bindingCargo, Body, CargoValidationError, getCargo, Min, MinLength, Optional, Query } from '../../src'
+import { bindingCargo, Body, CargoValidationError, getCargo, Min, MinDate, MinLength, Optional, Query } from '../../src'
 import { makeMockReq, makeMockRes, makeNext } from './testUtils'
 
 describe('binding with class inheritance', () => {
@@ -283,6 +283,36 @@ describe('redeclaring an inherited field in a child class', () => {
 
         expect(getCargo<DraftPost>(bind(DraftPost, {}).req)!.title).toBeNull()
         expect(getCargo<ArchivedPost>(bind(ArchivedPost, {}).req)!.title).toBeNull()
+    })
+
+    it('keeps casting to the parent type when the child redeclares the field as a union', () => {
+        class Event {
+            @Body() count!: number
+            @Body() @MinDate(new Date(0)) date!: Date
+        }
+        // `number | null` and `Date | null` are emitted as `Object` in design:type.
+        class UpdateEvent extends Event {
+            @Optional() declare count: number | null
+            @Optional() declare date: Date | null
+        }
+
+        const { req, next } = bind(UpdateEvent, { count: '5', date: '2026-01-01' })
+        expect(next).toHaveBeenCalledWith()
+        const dto = getCargo<UpdateEvent>(req)!
+        expect(dto.count).toBe(5)
+        expect(dto.date).toEqual(new Date('2026-01-01'))
+    })
+
+    it('uses the type the child declares when it is a concrete one', () => {
+        class Item {
+            @Body() code!: number | string
+        }
+        class NumberedItem extends Item {
+            @Optional() declare code: number
+        }
+
+        expect(getCargo<Item>(bind(Item, { code: '7' }).req)!.code).toBe('7')
+        expect(getCargo<NumberedItem>(bind(NumberedItem, { code: '7' }).req)!.code).toBe(7)
     })
 
     it('still rejects a second source decorator', () => {

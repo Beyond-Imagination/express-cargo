@@ -94,8 +94,8 @@ function defaultValue(meta: CargoFieldMetadata): unknown {
     return copyDefault(result.value)
 }
 
-// Arrays and plain objects are copied so a handler that mutates the bound default cannot change the next request's.
-// Other objects (class instances, dates) are kept as they are. `seen` keeps circular references circular in the copy.
+// Arrays, plain objects and dates are copied so a handler that mutates the bound default cannot change the next request's.
+// Other objects (class instances, maps, sets) are kept as they are. `seen` keeps circular references circular in the copy.
 function copyDefault(value: unknown, seen?: WeakMap<object, unknown>): unknown {
     if (value === null || typeof value !== 'object') return value
     seen ??= new WeakMap()
@@ -107,11 +107,12 @@ function copyDefault(value: unknown, seen?: WeakMap<object, unknown>): unknown {
         for (const item of value) copy.push(copyDefault(item, seen))
         return copy
     }
+    if (value instanceof Date) return new Date(value)
     const proto = Object.getPrototypeOf(value)
     if (proto !== Object.prototype && proto !== null) return value
-    const copy: Record<string, unknown> = Object.create(proto)
+    const copy: Record<string | symbol, unknown> = Object.assign(Object.create(proto), value)
     seen.set(value, copy)
-    for (const key of Object.keys(value)) copy[key] = copyDefault((value as Record<string, unknown>)[key], seen)
+    for (const key of Reflect.ownKeys(copy)) copy[key] = copyDefault(copy[key], seen)
     return copy
 }
 

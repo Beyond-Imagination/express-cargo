@@ -195,13 +195,14 @@ export class CargoFieldMetadata {
 
     /**
      * Copies this metadata onto a subclass. Validators and applied decorators are copied rather than shared,
-     * and the subclass's own declared type is used when it has one.
+     * and the subclass's own declared type is used when it has one. `Object` does not count as one: it is what
+     * compilers emit for a union such as `number | null`, and using it would drop the parent type's cast.
      */
     inheritTo(target: any, propertyKey: string | symbol): CargoFieldMetadata {
         const copy = new CargoFieldMetadata(target, propertyKey)
         Object.assign(copy, this, {
             target,
-            type: copy.type ?? this.type,
+            type: copy.type === undefined || copy.type === Object ? this.type : copy.type,
             validators: [...this.validators],
             decoratorTags: [...this.decoratorTags],
         })
