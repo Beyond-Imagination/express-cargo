@@ -81,4 +81,22 @@ describe('@With decorator', () => {
         const result = withRule?.validate('ValueA', instance)
         expect(result).toBeInstanceOf(CargoFieldError)
     })
+
+    it('Case 6: Should pass when fieldA is an empty array', () => {
+        const meta = classMeta.getFieldMetadata(TARGET_FIELD)
+        const withRule = meta.getValidators()?.find(v => v.type === 'with')
+        const instance = { [TARGET_FIELD]: [] }
+        const result = withRule?.validate(instance[TARGET_FIELD], instance)
+
+        expect(result).toBeNull()
+    })
+
+    it('Case 7: Should fail when fieldB is an empty array', () => {
+        const meta = classMeta.getFieldMetadata(TARGET_FIELD)
+        const withRule = meta.getValidators()?.find(v => v.type === 'with')
+        const instance = { [TARGET_FIELD]: 'ValueA', [RELATED_FIELD]: [] }
+        const result = withRule?.validate(instance[TARGET_FIELD], instance)
+
+        expect(result).toBeInstanceOf(CargoFieldError)
+    })
 })

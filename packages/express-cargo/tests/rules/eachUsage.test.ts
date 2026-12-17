@@ -1,4 +1,4 @@
-import { Body, Default, Each, Enum, List, Min, Optional, Transform, Type } from '../../src'
+import { Body, Default, Each, Enum, List, Min, Optional, Transform, Type, With, Without } from '../../src'
 import { expectViolation, validateCargoSchema } from './testUtils'
 
 describe('schema validation — @Each usage rules', () => {
@@ -75,6 +75,32 @@ describe('schema validation — @Each usage rules', () => {
         }
 
         expectViolation(() => validateCargoSchema(EachWrapsEnumDto), 'foo', '@Each cannot wrap type-helper decorator')
+    })
+
+    it('rejects @With inside @Each', () => {
+        class EachWrapsWithDto {
+            @Body()
+            @Each(With('bar'))
+            foo!: string[]
+
+            @Body()
+            bar!: string
+        }
+
+        expectViolation(() => validateCargoSchema(EachWrapsWithDto), 'foo', '@Each cannot wrap cross-field decorator(s): @With')
+    })
+
+    it('rejects @Without inside @Each', () => {
+        class EachWrapsWithoutDto {
+            @Body()
+            @Each(Without('bar'))
+            foo!: string[]
+
+            @Body()
+            bar!: string
+        }
+
+        expectViolation(() => validateCargoSchema(EachWrapsWithoutDto), 'foo', '@Each cannot wrap cross-field decorator(s): @Without')
     })
 
     it('rejects @Each on a non-array field (H1)', () => {

@@ -20,7 +20,7 @@ describe('source decorator binding', () => {
             body: { name: 'Alice', nickname: undefined, score: 5 },
             query: { age: '25' },
             params: { id: '10' },
-            headers: { isAdmin: 'true' },
+            headers: { isadmin: 'true' },
             session: { loginAt: '2025-09-20T17:00:00.000Z' },
         })
         const res = makeMockRes()
@@ -46,7 +46,7 @@ describe('source decorator binding', () => {
             body: { name: 'Bob', score: 2 }, // score < 3
             query: { age: '30' },
             params: { id: '20' },
-            headers: { isAdmin: 'false' },
+            headers: { isadmin: 'false' },
             session: { loginAt: '2025-09-20T17:00:00.000Z' },
         })
         const res = makeMockRes()
@@ -66,7 +66,7 @@ describe('source decorator binding', () => {
             body: { name: 'Charlie', score: 4 },
             query: { age: '35' },
             params: { id: '30' },
-            headers: { isAdmin: 'true' },
+            headers: { isadmin: 'true' },
             session: { loginAt: '2025-09-20T17:00:00.000Z' },
         })
         const res = makeMockRes()
@@ -105,7 +105,7 @@ describe('source decorator binding', () => {
             body: { name: 'Delta' },
             query: { age: '35' },
             params: { id: '30' },
-            headers: { isAdmin: 'true' },
+            headers: { isadmin: 'true' },
             session: { loginAt: '2025-09-20T17:00:00.000Z' },
         })
         const res = makeMockRes()
@@ -119,5 +119,53 @@ describe('source decorator binding', () => {
         const messages = err.errors.map((error: CargoValidationError['errors'][number]) => error.message)
         expect(messages).toContain('score is required')
         expect(messages).not.toContain('score must be >= 3')
+    })
+})
+
+describe('header binding', () => {
+    // Node exposes req.headers with lowercase names.
+    const headers = { authorization: 'Bearer token', 'x-trace-id': 'trace-1' }
+
+    function bind<T>(cargoClass: new () => T, reqHeaders: Record<string, string>) {
+        const req = makeMockReq({ headers: reqHeaders })
+        const next = makeNext()
+        bindingCargo(cargoClass)(req, makeMockRes(), next)
+        const error = next.mock.calls[0][0]
+        return { dto: error ? undefined : getCargo<T>(req), error }
+    }
+
+    it('matches header names case-insensitively', () => {
+        class HeaderDTO {
+            @Header('Authorization') token!: string
+            @Header('X-Trace-Id') traceId!: string
+            @Header() Authorization!: string
+        }
+
+        const { dto, error } = bind(HeaderDTO, headers)
+
+        expect(error).toBeUndefined()
+        expect(dto).toEqual({ token: 'Bearer token', traceId: 'trace-1', Authorization: 'Bearer token' })
+    })
+
+    it('keeps binding lowercase header names', () => {
+        class LowercaseHeaderDTO {
+            @Header('authorization') token!: string
+            @Header() authorization!: string
+        }
+
+        const { dto } = bind(LowercaseHeaderDTO, headers)
+
+        expect(dto).toEqual({ token: 'Bearer token', authorization: 'Bearer token' })
+    })
+
+    it('reports a missing header under its lowercase name', () => {
+        class MissingHeaderDTO {
+            @Header('X-Trace-Id') traceId!: string
+        }
+
+        const { error } = bind(MissingHeaderDTO, {})
+
+        expect(error).toBeInstanceOf(CargoValidationError)
+        expect(error.errors).toEqual([expect.objectContaining({ field: 'x-trace-id', message: 'x-trace-id is required' })])
     })
 })
