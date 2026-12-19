@@ -11,6 +11,7 @@ import {
     castError,
     getFieldKey,
     hasCastError,
+    markCastError,
     prefixErrors,
     validateCastField,
     validateCrossFields,
@@ -23,11 +24,12 @@ function requestFieldError(key: string, error: unknown): CargoFieldError {
     return new CargoTransformFieldError(
         key,
         `Error while computing request transform field: ${error instanceof Error ? error.message : String(error)}`,
+        error,
     )
 }
 
 function virtualFieldError(key: string, error: unknown): CargoFieldError {
-    return new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`)
+    return new CargoTransformFieldError(key, `Error while computing virtual field: ${error instanceof Error ? error.message : String(error)}`, error)
 }
 
 function transformSource(
@@ -51,7 +53,21 @@ function transformSource(
     const transformer = meta.getTransformer()
     // Skip the transformer when casting failed: it would not receive a cast value, and the request fails anyway.
     if (transformer && (errors.length === castStart || !hasCastError(errors, castStart))) {
-        targetObject[property] = transformer(targetObject[property])
+        let transformed
+        try {
+            transformed = transformer(targetObject[property])
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            errors.push(markCastError(new CargoTransformFieldError(key, `Error while transforming field: ${message}`, error)))
+            return
+        }
+
+        // A primitive or date field passed an array uncast so the transformer could pick or join values; cast its result.
+        if (Array.isArray(value) && transformed !== undefined && transformed !== null && meta.getEnumType() === undefined) {
+            const castType = primitiveCastType(meta.type, meta)
+            if (castType) transformed = typeCasting(castType, undefined, key, transformed, errors, sources, currentSource, analysis)
+        }
+        targetObject[property] = transformed
     }
 }
 
@@ -157,6 +173,12 @@ const PRIMITIVE_ARRAY_MESSAGES = new Map<unknown, string>([
     [Number, NUMBER_MESSAGE],
     [Boolean, BOOLEAN_MESSAGE],
 ])
+
+/** The type a field casts its value to, or undefined unless it is a primitive or date-like type. */
+function primitiveCastType(baseType: any, meta: CargoFieldMetadata | undefined): unknown {
+    const castType = baseType === Object ? (meta?.getBoundType() ?? baseType) : baseType
+    return PRIMITIVE_ARRAY_MESSAGES.has(castType) || adapterForType(castType) ? castType : undefined
+}
 
 /**
  * Main transformation pipeline that converts plain objects/values into class instances or primitives.

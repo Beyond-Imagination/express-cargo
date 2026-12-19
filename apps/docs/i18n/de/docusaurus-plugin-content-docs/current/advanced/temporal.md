@@ -160,5 +160,5 @@ slot!: Temporal.PlainTime
 - **`+` in einem Query-String** wird zu einem Leerzeichen. Senden Sie einen Offset als `%2B09:00`.
 - **Sommerzeit**: Eine lokale Zeit, die in einer `ZonedDateTime` nicht existiert oder doppelt vorkommt, wird wie bei Temporals `disambiguation: 'compatible'` ohne Fehler aufgelöst.
 - **Schaltsekunden**: `23:59:60` wird als `23:59:59` gelesen.
-- **`@Transform`**: Ein Feld mit `@Transform` erhält den Wert, den die Transformation zurückgibt. Wenn die Transformation ein Element aus einem wiederholten Query-Schlüssel auswählt, wird dieses Element nicht gecastet.
+- **`@Transform`**: Ein Feld mit `@Transform` erhält den Wert, den die Transformation zurückgibt. Wenn die Transformation ein Element aus einem wiederholten Query-Schlüssel auswählt, wird dieses Element in den Typ des Feldes gecastet.
 - **Session-Werte** durchlaufen denselben Cast wie Werte aus anderen Quellen: Ein String wird gebunden, während ein aus einem JSON-Session-Store zurückgelesenes Objekt fehlschlägt.

@@ -160,5 +160,5 @@ slot!: Temporal.PlainTime
 - **`+` in a query string** becomes a space. Send an offset as `%2B09:00`.
 - **Daylight saving time**: a local time that does not exist or occurs twice in a `ZonedDateTime` is resolved as Temporal's `disambiguation: 'compatible'` does, without an error.
 - **Leap seconds**: `23:59:60` is read as `23:59:59`.
-- **`@Transform`**: a field with `@Transform` receives the value the transform returns. If the transform picks an element from a repeated query key, that element is not cast.
+- **`@Transform`**: a field with `@Transform` receives the value the transform returns. If the transform picks an element from a repeated query key, that element is cast to the field's type.
 - **Session values** go through the same cast as other sources: a string binds, while an object read back from a JSON session store fails.

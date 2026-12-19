@@ -160,5 +160,5 @@ slot!: Temporal.PlainTime
 - **`+` en una cadena de consulta** se convierte en un espacio. Envía un desfase como `%2B09:00`.
 - **Horario de verano**: una hora local que no existe o que ocurre dos veces en un `ZonedDateTime` se resuelve como lo hace `disambiguation: 'compatible'` de Temporal, sin error.
 - **Segundos intercalares**: `23:59:60` se lee como `23:59:59`.
-- **`@Transform`**: un campo con `@Transform` recibe el valor que devuelve la transformación. Si la transformación elige un elemento de una clave de query repetida, ese elemento no se convierte.
+- **`@Transform`**: un campo con `@Transform` recibe el valor que devuelve la transformación. Si la transformación elige un elemento de una clave de query repetida, ese elemento se convierte al tipo del campo.
 - **Los valores de sesión** pasan por la misma conversión que las demás fuentes: una cadena se enlaza, mientras que un objeto leído de un almacén de sesión JSON falla.
