@@ -1,4 +1,4 @@
-import { bindingCargo, Body, CargoValidationError, getCargo, Min, Optional, Query } from '../../src'
+import { bindingCargo, Body, CargoValidationError, getCargo, Min, MinDate, MinLength, Optional, Query } from '../../src'
 import { makeMockReq, makeMockRes, makeNext } from './testUtils'
 
 describe('binding with class inheritance', () => {
@@ -233,5 +233,97 @@ describe('binding with class inheritance', () => {
         expect(dto.a).toBe('A')
         expect(dto.b).toBe('B')
         expect(dto.c).toBe('C')
+    })
+})
+
+describe('redeclaring an inherited field in a child class', () => {
+    function bind<D>(dto: new () => D, body: object) {
+        const req = makeMockReq({ body })
+        const next = makeNext()
+        bindingCargo(dto)(req, makeMockRes(), next)
+        return { req, next }
+    }
+
+    it('merges parent and child decorators on the child', () => {
+        class CreatePost {
+            @Body() @MinLength(2) title!: string
+        }
+        class UpdatePost extends CreatePost {
+            @Optional() declare title: string
+        }
+
+        expect(getCargo<UpdatePost>(bind(UpdatePost, {}).req)!.title).toBeNull()
+        const { next } = bind(UpdatePost, { title: 'a' })
+        expect(next.mock.calls[0][0]).toBeInstanceOf(CargoValidationError)
+    })
+
+    it('leaves the parent unaffected', () => {
+        class CreatePost {
+            @Body() @MinLength(2) title!: string
+        }
+        class UpdatePost extends CreatePost {
+            @Optional() @MinLength(5) declare title: string
+        }
+
+        expect(bind(CreatePost, {}).next.mock.calls[0][0]).toBeInstanceOf(CargoValidationError)
+        expect(bind(CreatePost, { title: 'abc' }).next).toHaveBeenCalledWith()
+        expect(bind(UpdatePost, { title: 'abc' }).next.mock.calls[0][0]).toBeInstanceOf(CargoValidationError)
+    })
+
+    it('keeps sibling classes apart', () => {
+        class Post {
+            @Body() title!: string
+        }
+        class DraftPost extends Post {
+            @Optional() declare title: string
+        }
+        class ArchivedPost extends Post {
+            @Optional() declare title: string
+        }
+
+        expect(getCargo<DraftPost>(bind(DraftPost, {}).req)!.title).toBeNull()
+        expect(getCargo<ArchivedPost>(bind(ArchivedPost, {}).req)!.title).toBeNull()
+    })
+
+    it('keeps casting to the parent type when the child redeclares the field as a union', () => {
+        class Event {
+            @Body() count!: number
+            @Body() @MinDate(new Date(0)) date!: Date
+        }
+        // `number | null` and `Date | null` are emitted as `Object` in design:type.
+        class UpdateEvent extends Event {
+            @Optional() declare count: number | null
+            @Optional() declare date: Date | null
+        }
+
+        const { req, next } = bind(UpdateEvent, { count: '5', date: '2026-01-01' })
+        expect(next).toHaveBeenCalledWith()
+        const dto = getCargo<UpdateEvent>(req)!
+        expect(dto.count).toBe(5)
+        expect(dto.date).toEqual(new Date('2026-01-01'))
+    })
+
+    it('uses the type the child declares when it is a concrete one', () => {
+        class Item {
+            @Body() code!: number | string
+        }
+        class NumberedItem extends Item {
+            @Optional() declare code: number
+        }
+
+        expect(getCargo<Item>(bind(Item, { code: '7' }).req)!.code).toBe('7')
+        expect(getCargo<NumberedItem>(bind(NumberedItem, { code: '7' }).req)!.code).toBe(7)
+    })
+
+    it('still rejects a second source decorator', () => {
+        class Post {
+            @Body() title!: string
+        }
+        class UpdatePost extends Post {
+            @Body() declare title: string
+        }
+
+        expect(() => bindingCargo(UpdatePost)).toThrow('@Body + @Body cannot be combined')
+        expect(() => bindingCargo(Post)).not.toThrow()
     })
 })

@@ -83,7 +83,11 @@ export class CargoClassMetadata {
         if (resolved) return resolved
 
         const metadataKey = this.getMetadataKey(propertyKey)
-        return Reflect.getMetadata(metadataKey, this.target) || new CargoFieldMetadata(this.target, propertyKey)
+        const own: CargoFieldMetadata | undefined = Reflect.getOwnMetadata(metadataKey, this.target)
+        if (own) return own
+        // An inherited field is copied so a subclass that redeclares it leaves the parent's metadata untouched.
+        const inherited: CargoFieldMetadata | undefined = Reflect.getMetadata(metadataKey, this.target)
+        return inherited ? inherited.inheritTo(this.target, propertyKey) : new CargoFieldMetadata(this.target, propertyKey)
     }
 
     setFieldMetadata(propertyKey: string | symbol, meta: CargoFieldMetadata): void {
@@ -187,6 +191,22 @@ export class CargoFieldMetadata {
         this.virtualTransformer = undefined
         this.enumType = undefined
         this.decoratorTags = []
+    }
+
+    /**
+     * Copies this metadata onto a subclass. Validators and applied decorators are copied rather than shared,
+     * and the subclass's own declared type is used when it has one. `Object` does not count as one: it is what
+     * compilers emit for a union such as `number | null`, and using it would drop the parent type's cast.
+     */
+    inheritTo(target: any, propertyKey: string | symbol): CargoFieldMetadata {
+        const copy = new CargoFieldMetadata(target, propertyKey)
+        Object.assign(copy, this, {
+            target,
+            type: copy.type === undefined || copy.type === Object ? this.type : copy.type,
+            validators: [...this.validators],
+            decoratorTags: [...this.decoratorTags],
+        })
+        return copy
     }
 
     getKey(): string | symbol {

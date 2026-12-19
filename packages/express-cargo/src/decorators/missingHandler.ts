@@ -16,7 +16,8 @@ export function Optional(): PropertyDecorator {
 
 /**
  * Sets a default value for a property if it is missing or undefined in the request.
- * @param value - The default value to use.
+ * @param value - The default value to use. Arrays, plain objects and dates are copied for each request;
+ * other objects, such as class instances, maps and sets, are shared between requests.
  */
 export function Default(value: any): PropertyDecorator {
     return (target: any, propertyKey: string | symbol) => {
