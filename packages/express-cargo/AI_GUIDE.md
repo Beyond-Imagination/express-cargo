@@ -158,7 +158,7 @@ app.get('/users/:id', bindingCargo(GetUserRequest), (req, res) => {
 | array | array | each element cast; non-array → `<field> must be an array` |
 | union (`boolean \| string`), `any`, `unknown`, `object` | anything | **not cast**: emitted as `Object`, so the raw value is kept as-is |
 
-A repeated query key (`?id=1&id=2`) arrives as an array. A primitive or date-like field rejects it unless it has `@Transform`. In that case the transform receives the raw array, and its non-nullish result is cast to the field's type before validation. For example, if a `number` field's transform picks `'1'` from `['1', '2']`, the bound value is the number `1`.
+A repeated query key (`?id=1&id=2`) arrives as an array. A string, number, or date-like field rejects the array unless it has `@Transform`. With `@Transform`, the callback receives the raw array, and its non-nullish result is cast to the field's type before validation. A `boolean` field always rejects array input before the callback runs, even with `@Transform`. For example, if a `number` field's transform picks `'1'` from `['1', '2']`, the bound value is the number `1`.
 
 Errors inside nested objects carry the full path in `field` (e.g. `address.city`, `items[2].price`), while `message` names only the leaf key (`city is required`). Use `field` when building an error response.
 
@@ -172,7 +172,7 @@ If the exact text matters to clients, pass a custom message to the validator. Do
 
 Each request is bound in three passes: `@Request` fields first, then source fields, then `@Virtual` fields (which see every field from the first two passes).
 
-Per source field: missing check on the raw value (`@Optional`/`@Default`) → cast → `@Transform` → validators. The transform result is not cast again in this normal path. For array input to a primitive or date-like field with `@Transform`, the order is missing check → `@Transform` on the raw array → cast the non-nullish result → validators.
+Per source field: missing check on the raw value (`@Optional`/`@Default`) → cast → `@Transform` → validators. The transform result is not cast again in this normal path. For array input to a string, number, or date-like field with `@Transform`, the order is missing check → `@Transform` on the raw array → cast the non-nullish result → validators.
 
 - When a field is missing, its validators are skipped, including when `@Default` supplies the value: `@Default(0) @Min(5)` binds `0` without error. Pick a default that is valid on its own.
 - A `@Request(fn)` result is **not** cast: `@Request(req => req.headers['x-n'])` declared as `number` still holds the string `'5'`. Convert inside `fn` if you need another type.
@@ -241,7 +241,7 @@ Per source field: missing check on the raw value (`@Optional`/`@Default`) → ca
 
 | Decorator | Purpose |
 |---|---|
-| `@Transform(value => newValue)` | Runs before validation, normally after casting. For array input to a primitive or date-like field, it runs before casting the result. If it throws, a `CargoTransformFieldError` is collected and that field's validators are skipped. Not allowed on file fields or with `@Enum` |
+| `@Transform(value => newValue)` | Runs before validation, normally after casting. For array input to a string, number, or date-like field, it runs before casting the result. `boolean` fields reject array input without running the transform. If it throws, a `CargoTransformFieldError` is collected and that field's validators are skipped. Not allowed on file fields or with `@Enum` |
 
 ### Validators — numbers
 
