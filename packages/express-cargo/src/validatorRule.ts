@@ -52,8 +52,11 @@ export class EachValidatorRule extends ValidatorRule {
 
         for (let i = 0; i < value.length; i++) {
             const item = value[i]
-            const error = this.innerRule.validate(item, instance, `${String(field)}[${i}]`)
+            // Build the element path only on failure; a nested @Each has already appended its own index after `field`.
+            const error = this.innerRule.validate(item, instance, field)
             if (error) {
+                const fieldName = String(field)
+                error.field = `${fieldName}[${i}]${String(error.field).slice(fieldName.length)}`
                 return error
             }
         }
