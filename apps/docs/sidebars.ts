@@ -47,6 +47,7 @@ const sidebars: SidebarsConfig = {
                 'advanced/list-decorator',
                 'advanced/type-and-polymorphism',
                 'advanced/temporal',
+                'advanced/unknown-fields',
             ],
         },
         {
