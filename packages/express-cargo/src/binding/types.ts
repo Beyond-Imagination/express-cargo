@@ -9,4 +9,5 @@ export type BindSources = {
     header: any
     session: any
     file: any
+    rejectUnknown: boolean
 }

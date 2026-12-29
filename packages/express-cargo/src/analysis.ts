@@ -1,37 +1,38 @@
-import { CargoClassMetadata } from './metadata'
+import { CargoClassMetadata, CargoFieldMetadata } from './metadata'
 import { AnalysisResult, ClassConstructor } from './types'
 import { isUserDefinedClass, staticTypeTarget } from './utils'
+
+/** The nested classes a field's `@Type` / `@List` names without request data. */
+export function nestedClassesOf(fieldMeta: CargoFieldMetadata): ClassConstructor[] {
+    const nested: ClassConstructor[] = []
+
+    const typeFn = fieldMeta.getTypeFn()
+    if (typeFn) {
+        // @Type(User) or @Type(() => User); a resolver that reads the request is resolved during binding instead.
+        const target = staticTypeTarget(typeFn)
+        if (isUserDefinedClass(target)) nested.push(target)
+
+        // Discriminator subTypes are static — but still guard against malformed entries.
+        const options = fieldMeta.getTypeOptions()
+        if (options?.discriminator) {
+            for (const sub of options.discriminator.subTypes) {
+                if (isUserDefinedClass(sub.value)) nested.push(sub.value)
+            }
+        }
+    }
+
+    // @List(Foo) / array element type set by @Type-on-array.
+    const elementType = fieldMeta.getArrayElementType()
+    if (isUserDefinedClass(elementType)) nested.push(elementType)
+
+    return nested
+}
 
 /**
  * Walks the `@Type` / `@List` references on a class's fields and yields every nested class that should also be validated.
  */
 function collectNestedClasses(classMeta: CargoClassMetadata): ClassConstructor[] {
-    const nested: ClassConstructor[] = []
-
-    for (const propertyKey of classMeta.getAllFieldsList()) {
-        const fieldMeta = classMeta.getFieldMetadata(propertyKey)
-
-        const typeFn = fieldMeta.getTypeFn()
-        if (typeFn) {
-            // @Type(User) or @Type(() => User); a resolver that reads the request is resolved during binding instead.
-            const target = staticTypeTarget(typeFn)
-            if (isUserDefinedClass(target)) nested.push(target)
-
-            // Discriminator subTypes are static — but still guard against malformed entries.
-            const options = fieldMeta.getTypeOptions()
-            if (options?.discriminator) {
-                for (const sub of options.discriminator.subTypes) {
-                    if (isUserDefinedClass(sub.value)) nested.push(sub.value)
-                }
-            }
-        }
-
-        // @List(Foo) / array element type set by @Type-on-array.
-        const elementType = fieldMeta.getArrayElementType()
-        if (isUserDefinedClass(elementType)) nested.push(elementType)
-    }
-
-    return nested
+    return classMeta.getAllFieldsList().flatMap(propertyKey => nestedClassesOf(classMeta.getFieldMetadata(propertyKey)))
 }
 
 const ANALYSIS_CACHE = new WeakMap<ClassConstructor, AnalysisResult>()

@@ -19,6 +19,7 @@ import {
     handleMissing,
     PendingCrossField,
 } from './fieldHelpers'
+import { rejectUnknownFields } from './unknownFields'
 
 function requestFieldError(key: string, error: unknown): CargoFieldError {
     return new CargoTransformFieldError(
@@ -127,6 +128,7 @@ function nestedSources(sources: BindSources, currentSource: Source, value: any):
         header: sources.header,
         session: sources.session,
         file: sources.file,
+        rejectUnknown: sources.rejectUnknown,
     }
     nextSources[currentSource as keyof BindSources] = value
     return nextSources
@@ -158,7 +160,7 @@ function bindElements(
 
         elementSources[currentSource as keyof BindSources] = element
         const errorStart = errors.length
-        const bound = bindObject(elementClass, elementMeta, elementSources, errors, elementAnalysis)
+        const bound = bindObject(elementClass, elementMeta, elementSources, errors, elementAnalysis, currentSource)
         if (errors.length > errorStart) prefixErrors(errors, errorStart, `${key}[${i}]`)
         return bound
     })
@@ -294,6 +296,8 @@ function typeCasting(
             nestedSources(sources, currentSource, value),
             errors,
             targetAnalysis,
+            currentSource,
+            meta?.getTypeOptions()?.discriminator?.property,
         )
         if (errors.length > errorStart) prefixErrors(errors, errorStart, key)
         return bound
@@ -309,6 +313,8 @@ export function bindObject(
     sources: BindSources,
     errors: CargoFieldError[],
     analysis: AnalysisResult,
+    nestedSource?: Source,
+    discriminator?: string,
 ): any {
     const targetObject = new objectClass()
 
@@ -317,6 +323,7 @@ export function bindObject(
     bindSource(metaClass, targetObject, sources, errors, analysis, crossFields)
     bindVirtual(metaClass, targetObject, errors, crossFields)
     validateCrossFields(crossFields, targetObject, errors)
+    if (sources.rejectUnknown) rejectUnknownFields(metaClass, sources, errors, nestedSource, discriminator)
 
     return targetObject
 }

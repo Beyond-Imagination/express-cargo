@@ -20,6 +20,7 @@ export type {
     UuidVersion,
     HashAlgorithm,
     IsUrlOptions,
+    CargoBindingOptions,
     TemporalLike,
     TemporalDurationLike,
 } from './types'
