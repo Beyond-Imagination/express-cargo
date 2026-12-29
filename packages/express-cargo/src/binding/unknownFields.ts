@@ -3,6 +3,7 @@ import { CargoFieldError } from '../errors'
 import { BindSources } from './types'
 import { CargoClassMetadata } from '../metadata'
 import { analyzeCargoSchema, nestedClassesOf } from '../analysis'
+import { isUserDefinedClass } from '../utils'
 
 // Params, headers and session are not checked: they hold keys the caller did not choose, such as `host`.
 const CHECKED_SOURCES = ['body', 'query', 'file'] as const
@@ -29,9 +30,20 @@ function collectKeys(metaClass: CargoClassMetadata, source: CheckedSource, keys:
             continue
         }
         // A nested class replaces only its own source, so its fields from other sources read the same object as this class.
-        for (const nested of nestedClassesOf(meta)) collectKeys(analyzeCargoSchema(nested).rootMeta, source, keys, visited)
+        const nestedClasses = nestedClassesOf(meta)
+        if (isUserDefinedClass(meta.type)) nestedClasses.push(meta.type)
+        for (const nested of nestedClasses) collectKeys(analyzeCargoSchema(nested).rootMeta, source, keys, visited)
     }
     return keys
+}
+
+function isDeclared(metaClass: CargoClassMetadata, source: CheckedSource, key: string, readers: Set<CargoClassMetadata> | undefined): boolean {
+    if (declaredKeys(metaClass, source).has(key)) return true
+    // A class picked by a `@Type` resolver is known only once it is bound.
+    for (const reader of readers ?? []) {
+        if (declaredKeys(reader, source).has(key)) return true
+    }
+    return false
 }
 
 /**
@@ -42,20 +54,25 @@ function collectKeys(metaClass: CargoClassMetadata, source: CheckedSource, keys:
 export function rejectUnknownFields(
     metaClass: CargoClassMetadata,
     sources: BindSources,
+    nestedReaders: Map<object, Set<CargoClassMetadata>>,
     errors: CargoFieldError[],
     nestedSource?: Source,
     discriminator?: string,
 ): void {
     for (const source of CHECKED_SOURCES) {
-        if (nestedSource !== undefined && nestedSource !== source) continue
-
         const data = sources[source]
         // Raw, text and array bodies have no named fields.
         if (typeof data !== 'object' || data === null || Array.isArray(data) || ArrayBuffer.isView(data)) continue
 
-        const declared = declaredKeys(metaClass, source)
+        const readers = nestedReaders.get(data)
+        if (nestedSource !== undefined && nestedSource !== source) {
+            if (readers) readers.add(metaClass)
+            else nestedReaders.set(data, new Set([metaClass]))
+            continue
+        }
+
         for (const key of Object.keys(data)) {
-            if (!declared.has(key) && key !== discriminator) errors.push(new CargoFieldError(key, `${key} is not allowed`))
+            if (key !== discriminator && !isDeclared(metaClass, source, key, readers)) errors.push(new CargoFieldError(key, `${key} is not allowed`))
         }
     }
 }

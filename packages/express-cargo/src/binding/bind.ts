@@ -128,7 +128,7 @@ function nestedSources(sources: BindSources, currentSource: Source, value: any):
         header: sources.header,
         session: sources.session,
         file: sources.file,
-        rejectUnknown: sources.rejectUnknown,
+        nestedReaders: sources.nestedReaders,
     }
     nextSources[currentSource as keyof BindSources] = value
     return nextSources
@@ -323,7 +323,7 @@ export function bindObject(
     bindSource(metaClass, targetObject, sources, errors, analysis, crossFields)
     bindVirtual(metaClass, targetObject, errors, crossFields)
     validateCrossFields(crossFields, targetObject, errors)
-    if (sources.rejectUnknown) rejectUnknownFields(metaClass, sources, errors, nestedSource, discriminator)
+    if (sources.nestedReaders) rejectUnknownFields(metaClass, sources, sources.nestedReaders, errors, nestedSource, discriminator)
 
     return targetObject
 }

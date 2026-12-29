@@ -44,7 +44,7 @@ export function bindingCargo<T extends object = any>(cargoClass: ClassConstructo
                 header: req.headers,
                 session: (req as any).session,
                 file: uploadedFiles,
-                rejectUnknown,
+                nestedReaders: rejectUnknown ? new Map() : undefined,
             }
             const cargo = bindObject(cargoClass, result.rootMeta, sources, errors, result)
 

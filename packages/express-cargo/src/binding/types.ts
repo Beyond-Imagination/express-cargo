@@ -1,4 +1,5 @@
 import type { Request } from 'express'
+import type { CargoClassMetadata } from '../metadata'
 
 /** Raw request containers the binder reads field values from. */
 export type BindSources = {
@@ -9,5 +10,6 @@ export type BindSources = {
     header: any
     session: any
     file: any
-    rejectUnknown: boolean
+    /** Nested classes bound so far, by the parent's source object they also read. Set only when unknown fields are rejected. */
+    nestedReaders: Map<object, Set<CargoClassMetadata>> | undefined
 }

@@ -152,6 +152,34 @@ describe('unknown field rejection', () => {
         })
     })
 
+    describe('nested classes known without a static @Type', () => {
+        class LangDTO {
+            @Query() @Optional() lang?: string
+        }
+
+        class InferredDTO {
+            @Body() @Optional() child?: LangDTO
+        }
+
+        class ResolverDTO {
+            @Body() @Type((data: any) => (data ? LangDTO : LangDTO)) child!: object
+        }
+
+        class WrapperDTO {
+            @Body() @Type((data: any) => (data ? ResolverDTO : ResolverDTO)) wrapper!: object
+        }
+
+        it.each([
+            ['inferred from the declared type', InferredDTO, { child: {} }],
+            ['inferred, with the nested value missing', InferredDTO, {}],
+            ['returned by a resolver', ResolverDTO, { child: {} }],
+            ['returned by a nested resolver', WrapperDTO, { wrapper: { child: {} } }],
+        ])('accepts query fields of a class %s', (_, cargoClass, body) => {
+            expect(bind(cargoClass, { body, query: { lang: 'ko' } }).errors).toEqual([])
+            expect(bind(cargoClass, { body, query: { lnag: 'ko' } }).errors).toEqual([notAllowed('lnag')])
+        })
+    })
+
     describe('polymorphic fields', () => {
         class CircleDTO {
             @Body() radius!: number
