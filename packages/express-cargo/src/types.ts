@@ -43,6 +43,17 @@ export interface IsUrlOptions {
 }
 
 /**
+ * Options for `bindingCargo`.
+ */
+export interface CargoBindingOptions {
+    /**
+     * What to do with body, query and uploaded file fields the class does not declare, at any nesting level.
+     * `'reject'` reports each one as a field error. Defaults to `'ignore'`.
+     */
+    unknownFields?: 'ignore' | 'reject'
+}
+
+/**
  * A function that returns a class constructor without any arguments.
  * Used for lazy evaluation of types to handle circular dependencies.
  */

@@ -138,6 +138,7 @@ app.get('/users/:id', bindingCargo(GetUserRequest), (req, res) => {
 - **Use the definite-assignment `!`** on required fields (`name!: string`) and `?` on optional ones, so the class compiles under `strict`.
 - **Declare a real type on every field.** Casting is driven by `emitDecoratorMetadata`: `string`, `number`, `boolean`, `Date`, a class, or an array. `interface` and `type` aliases are erased at runtime; use a **class** plus `@Type(() => Class)` for nested objects.
 - **Fields are required by default.** A missing (`undefined`/`null`) field fails with `<field> is required` unless it has `@Optional()` (binds `null`, skips its validators) or `@Default(value)`. Never apply both `@Optional` and `@Default` to one field.
+- **Undeclared request fields are ignored by default.** `bindingCargo(Class, { unknownFields: 'reject' })` reports undeclared body, query and uploaded file fields, nested ones included, as `<field> is not allowed`. A key read only inside a `@Request` function or a `@Type` resolver counts as undeclared; a `@Type` `discriminator` property does not.
 - **Arrays need an element type**: `@List(String)` / `@List('number')` / `@List(ItemClass)`, or `@Type(() => ItemClass)` for arrays of nested objects. Use only one of `@Type`, `@List`, `@Enum` per field.
 - **Validate array elements with `@Each(...)`**, which wraps validator decorators or predicate functions: `@Each(MinLength(2), Max(10))`, `@Each(v => v !== '')`.
 - **Register `bindingCargo(Class)` on the route, then read with `getCargo<Class>(req)`.** Do not read `req.body`/`req.query` directly in the handler.
@@ -183,7 +184,7 @@ Per source field: missing check on the raw value (`@Optional`/`@Default`) → ca
 
 | Export | Signature | Notes |
 |---|---|---|
-| `bindingCargo` | `bindingCargo(Class): RequestHandler` | Binds, casts, validates; on success stores the instance and calls `next()`. On failure calls the registered error handler, or `next(err)`. |
+| `bindingCargo` | `bindingCargo(Class, options?): RequestHandler` | Binds, casts, validates; on success stores the instance and calls `next()`. On failure calls the registered error handler, or `next(err)`. `options.unknownFields`: `'ignore'` (default) or `'reject'`. |
 | `getCargo` | `getCargo<T>(req): T` | Returns the bound instance. Throws if `bindingCargo` did not run on the route. |
 | `setCargoErrorHandler` | `setCargoErrorHandler((err, req, res, next) => void)` | Global handler for `CargoValidationError`. Default: `next(err)`. |
 | `getCargoErrorHandler` | `getCargoErrorHandler()` | Returns the current handler. |

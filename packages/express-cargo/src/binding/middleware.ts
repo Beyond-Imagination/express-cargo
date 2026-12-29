@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from 'express'
 
-import { ClassConstructor } from '../types'
+import { CargoBindingOptions, ClassConstructor } from '../types'
 import { CargoFieldError, CargoValidationError } from '../errors'
 import { getCargoErrorHandler } from '../errorHandler'
 import { getCargoFileLocator } from '../fileHandler'
@@ -12,6 +12,7 @@ import { bindObject } from './bind'
  * Middleware that binds request data to a class instance and validates it.
  *
  * @param cargoClass - The class constructor to bind the request data to.
+ * @param options - Optional settings for this route.
  * @returns An Express RequestHandler.
  *
  * @example
@@ -22,10 +23,12 @@ import { bindObject } from './bind'
  * });
  * ```
  */
-export function bindingCargo<T extends object = any>(cargoClass: ClassConstructor<T>): RequestHandler {
+export function bindingCargo<T extends object = any>(cargoClass: ClassConstructor<T>, options: CargoBindingOptions = {}): RequestHandler {
     // Fail fast on schema mistakes at route-registration time instead of on the first request.
     const result = analyzeCargoSchema(cargoClass)
     validateAnalysis(result)
+
+    const rejectUnknown = options.unknownFields === 'reject'
 
     return (req, res, next) => {
         let error: unknown
@@ -41,6 +44,7 @@ export function bindingCargo<T extends object = any>(cargoClass: ClassConstructo
                 header: req.headers,
                 session: (req as any).session,
                 file: uploadedFiles,
+                nestedReaders: rejectUnknown ? new Map() : undefined,
             }
             const cargo = bindObject(cargoClass, result.rootMeta, sources, errors, result)
 

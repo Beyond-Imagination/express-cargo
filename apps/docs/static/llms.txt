@@ -69,6 +69,7 @@ app.get('/users', bindingCargo(ListUsersRequest), (req, res) => {
 - The declared TS type drives casting (`string`, `number`, `boolean`, `Date`, a class, arrays). No type-check decorators (`IsString`, `IsNumber`, ...) exist or are needed. `boolean` is `true` only for `true` or `'true'`; any other value becomes `false` without an error. Union types (`boolean | string`), `any` and `object` are not cast; to reject non-boolean input, declare `boolean | string`, normalize with `@Transform` and check with `@Validate(v => typeof v === 'boolean')`.
 - Use classes, not interfaces, for nested objects, with `@Type(() => Class)`. Arrays need `@List(String | Number | Boolean | Date | Class)` or `@Type(() => Class)`.
 - Fields are required by default (`<field> is required`). Use `@Optional()` (binds `null`) or `@Default(value)`, never both.
+- Request fields the class does not declare are ignored by default. `bindingCargo(Class, { unknownFields: 'reject' })` reports undeclared body, query and uploaded file fields, nested ones included, as `<field> is not allowed`.
 - Validate array elements with `@Each(Validator(), ...)`.
 - `@With('b')` / `@Without('b')` only see fields declared above them: declare `b` first.
 - Nested errors carry the full path in `field` (`address.city`); `message` names only the leaf key.
@@ -108,6 +109,7 @@ app.get('/users', bindingCargo(ListUsersRequest), (req, res) => {
 - [Type and polymorphism](https://beyond-imagination.github.io/express-cargo/advanced/type-and-polymorphism)
 - [Inherited binding](https://beyond-imagination.github.io/express-cargo/advanced/inherited-binding)
 - [Temporal](https://beyond-imagination.github.io/express-cargo/advanced/temporal): Temporal types on Node.js 26+
+- [Unknown fields](https://beyond-imagination.github.io/express-cargo/advanced/unknown-fields): reject undeclared request fields
 
 ## Optional
 
